@@ -86,7 +86,10 @@
   .views button { width: 128px; font-size: var(--fs-md); gap: var(--space-1); }
   .top h1 { font-size: var(--fs-2xl); }
   .tagline { display: none; }
+  .withPanel { grid-template-columns: minmax(0, 1fr) 320px; } /* a narrower profile leaves the view room */
 }
+/* the same room for the 961–1279px band (laptops, embeds) */
+@media (max-width: 1279px) and (min-width: 1201px) { .withPanel { grid-template-columns: minmax(0, 1fr) 320px; } }
 
 @media (max-width: 960px) {
   .layout, .withPanel, .withRail { grid-template-columns: minmax(0, 1fr); padding: 0 var(--space-4) var(--space-4); }

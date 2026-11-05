@@ -85,6 +85,11 @@
 .centerName { fill: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-bold); text-anchor: middle; }
 .centerBack { fill: var(--text-3); font-size: var(--fs-2xs); text-anchor: middle; }
 
+/* medium screens: a narrower left column, so the tree keeps the room */
+@media (max-width: 1279px) and (min-width: 701px) {
+  .side { width: 190px; }
+  .ladder li:not(.stepFocus) .rank { display: none; } /* no room for every rank: only "center" stays */
+}
 @media (max-width: 700px) {
   .card { height: auto; min-height: 0; }
   .stage { flex-direction: column; }
