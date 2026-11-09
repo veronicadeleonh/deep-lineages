@@ -120,3 +120,5 @@
 .centerFocus circle { stroke: var(--cursor); stroke-width: 2; }
 .focusLabel rect { fill: var(--surface); stroke: var(--cursor); stroke-width: 1.5; }
 .focusLabel text { fill: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+/* short windows and embeds: the card fits the window, the depth guide scrolls inside it, and the zoom buttons stay above the credit */
+@media (max-height: 760px) and (min-width: 701px) { .card { min-height: 0; } }
