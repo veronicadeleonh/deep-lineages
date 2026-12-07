@@ -1,239 +1,164 @@
-/* PROTOTYPE (branch proto/deep-time): time as depth. A core of rock with one layer per epoch (Early Triassic …
-   Late Cretaceous), each family a vertical thread through the layers it lived in, its fossils as grains on the
-   thread. You go down through time from 252 to 66 Ma, where the asteroid closes the column.
-   Three sectors, one per lineage (theropods, sauropodomorphs, ornithischians). Drag to turn the core, scroll or
-   use the controls to move in time. Lazy-loaded at /#deep-time, so three.js never weighs on the main app. */
-import { useEffect, useMemo, useRef, useState } from "react";
-import * as THREE from "three";
+/* PROTOTYPE (branch proto/deep-time-scroll): time as depth, read as a column of rock. The page is the column: one
+   band per epoch, 252 Ma at the top and the asteroid at the bottom, so scrolling down moves forward in time.
+   Each family is a vertical thread through the bands it lived in, thicker where its fossils are many. A line marks
+   "now"; a small globe beside it shows the continents and the fossils of that moment.
+   Lazy-loaded at /#deep-time, so three.js never weighs on the main app. */
+import { area, curveBasis } from "d3";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Globe, { type GlobeMethods } from "react-globe.gl";
+import { MeshBasicMaterial } from "three";
 import { DIET, GROUPS, TIME, dietOf, groupOf } from "../constants";
-import { loadData } from "../data";
-import { fMa } from "../format";
-import { durationOf, reducedMotion, useLatest, useSize } from "../hooks";
+import { loadData, loadSnapshot, type Snapshot } from "../data";
+import { fMa, famRecord } from "../format";
+import { durationOf, reducedMotion, useLatest, useWidth } from "../hooks";
 import { CHAPTERS, chapterAt } from "../story";
 import type { AppData, Family } from "../types";
 import s from "./DeepTime.module.css";
 
-const K = 0.6;           // scene units per million years
-const R = 10;            // the core's radius
+const NOW = 0.4;          // where "now" sits, as a share of the window's height
+const BIN = 2;            // Myr per step of a thread's thickness
+const FOSSIL_WINDOW = 5;
 const MYR_PER_SEC = 6;
 const PAUSE_MS = 4200;
-/** Depth of a moment: 252 Ma at the top, 66 Ma at the bottom (you descend toward the asteroid).
- *  Real rock has the oldest layers at the bottom: use (TIME[1] - ma) * K to climb instead. */
-const yOf = (ma: number) => (ma - TIME[0]) * K;
 
+type Shape = (x: number, maxW: number, y: (ma: number) => number) => string;
+const maxBinOf = (lanes: { bins: { n: number }[] }[]) => Math.max(1, ...lanes.flatMap((l) => l.bins.map((b) => b.n)));
+const periodToken = (name: string) => (name.includes("Triassic") ? "tri" : name.includes("Jurassic") ? "jur" : "cre");
+const shade = (name: string) => (name.startsWith("Early") ? 1 : name.startsWith("Middle") ? 2 : 3);
+
+/** A CSS token resolved to rgb(), for three.js. */
 function tokenColor(name: string) {
   const el = document.createElement("span");
   el.style.color = `var(${name})`;
   document.body.appendChild(el);
   const c = getComputedStyle(el).color;
   el.remove();
-  return new THREE.Color(c);
+  return c;
 }
-const periodToken = (name: string) => (name.includes("Triassic") ? "--period-tri" : name.includes("Jurassic") ? "--period-jur" : "--period-cre");
-
-interface Thread { f: Family; x: number; z: number; mesh: THREE.Mesh }
 
 export function DeepTime() {
   const [data, setData] = useState<AppData | null>(null);
   useEffect(() => { loadData().then(setData); }, []);
-  return data ? <Core data={data} /> : <p className={s.loading}>Loading the layers…</p>;
+  return data ? <Column data={data} /> : <p className={s.loading}>Loading the layers…</p>;
 }
 
-function Core({ data }: { data: AppData }) {
-  const wrap = useRef<HTMLDivElement>(null);
-  const labels = useRef<HTMLDivElement>(null);
-  const [W, H] = useSize(wrap, [1000, 700]);
-  const [t, setT] = useState(TIME[0]);
-  const [az, setAz] = useState(0.6);
+function Column({ data }: { data: AppData }) {
+  const col = useRef<HTMLDivElement>(null);
+  const W = useWidth(col, 900);
+  const narrow = W < 560;
+  const PX = narrow ? 22 : 30;                    // pixels per million years
+  // room above 252 Ma: for the first families' names, and so the page opens with 252 on the "now" line
+  const TOP = Math.max(150, innerHeight * NOW);
+  const y = (ma: number) => TOP + (TIME[0] - ma) * PX;
+  const H = y(TIME[1]);
+  const gutter = narrow ? 44 : 96;
+  // below 860px the globe and story shrink to a small card in the corner (see the CSS)
+  const compact = innerWidth <= 860;
+
+  /* ---------- time comes from the scroll: the moment under the "now" line ---------- */
+  const [t, setT] = useState<number>(TIME[0]);
+  const top = useRef(0);
+  useLayoutEffect(() => {
+    const read = () => {
+      const el = col.current;
+      if (!el) return;
+      top.current = el.getBoundingClientRect().top + scrollY;
+      const at = scrollY + innerHeight * NOW - top.current;
+      setT(Math.min(TIME[0], Math.max(TIME[1], TIME[0] - (at - TOP) / PX)));
+    };
+    read();
+    addEventListener("scroll", read, { passive: true });
+    addEventListener("resize", read);
+    return () => { removeEventListener("scroll", read); removeEventListener("resize", read); };
+  }, [PX, TOP]);
+  /** The scroll position that puts a moment on the "now" line. */
+  const scrollFor = (ma: number) => top.current + y(ma) - innerHeight * NOW;
+  const go = (ma: number) => scrollTo({ top: scrollFor(ma), behavior: reducedMotion() ? "auto" : "smooth" });
+
+  /* ---------- the families: three groups of columns, each thread thicker where its fossils are many ---------- */
+  const lanes = useMemo(() => {
+    const out: { f: Family; g: number; bins: { ma: number; n: number }[]; shape: Shape | null }[] = [];
+    GROUPS.forEach((g, gi) => {
+      data.families.filter((f) => groupOf(f)?.key === g.key)
+        .sort((a, b) => b.range_ma[0] - a.range_ma[0] || b.range_ma[1] - a.range_ma[1])
+        .forEach((f) => {
+          const n = new Map<number, number>();
+          for (const fo of data.fossils) if (fo.family === f.family) {
+            const b = Math.floor(fo.mid / BIN) * BIN;
+            n.set(b, (n.get(b) ?? 0) + 1);
+          }
+          out.push({ f, g: gi, bins: [...n].map(([ma, n]) => ({ ma, n })), shape: null });
+        });
+    });
+    // each thread's outline: from its first to its last fossil, as wide as the fossils in each 2 Myr (thin where none)
+    const mb = maxBinOf(out);
+    for (const l of out) {
+      if (!l.bins.length) continue;
+      const n = new Map(l.bins.map((b) => [b.ma, b.n]));
+      const hi = Math.max(...l.bins.map((b) => b.ma)), lo = Math.min(...l.bins.map((b) => b.ma));
+      const steps: { ma: number; n: number }[] = [{ ma: hi + BIN, n: 0 }];
+      for (let m = hi; m >= lo; m -= BIN) steps.push({ ma: m + BIN / 2, n: n.get(m) ?? 0 });
+      steps.push({ ma: lo, n: 0 });
+      l.shape = (x, maxW, yOf) => {
+        const w = (k: number) => (k ? 3 + (maxW - 3) * Math.sqrt(k / mb) : 1.5) / 2;
+        return area<{ ma: number; n: number }>().curve(curveBasis)
+          .y((d) => yOf(d.ma)).x0((d) => x - w(d.n)).x1((d) => x + w(d.n))(steps) ?? "";
+      };
+    }
+    return out;
+  }, [data]);
+  const GAP = narrow ? 8 : 20;
+  const laneW = Math.max(9, (W - gutter - GAP * (GROUPS.length - 1)) / lanes.length);
+  const xOf = (i: number) => gutter + i * laneW + lanes[i].g * GAP + laneW / 2;
+  const groupSpan = GROUPS.map((_, gi) => {
+    const idx = lanes.map((l, i) => (l.g === gi ? i : -1)).filter((i) => i >= 0);
+    return { x0: xOf(idx[0]) - laneW / 2, x1: xOf(idx[idx.length - 1]) + laneW / 2 };
+  });
+
+  const alive = (f: Family) => f.range_ma[0] >= t && f.range_ma[1] <= t;
+  const nAlive = lanes.filter((l) => alive(l.f)).length;
+  const chapter = chapterAt(t);
+  const epoch = data.periods.find((p) => p.start >= t && p.end <= t)?.name ?? "";
+  const end = t <= TIME[1] + 0.5;
+  const ma = fMa(Math.round(t));
+  const ticks = Array.from({ length: 19 }, (_, i) => 250 - i * 10).filter((m) => m >= TIME[1]);
+
+  /* ---------- playback: scrolls the page, 6 Myr a second, a pause at each chapter ---------- */
   const [playing, setPlaying] = useState(false);
   const latest = useLatest({ t });
-  const reduce = reducedMotion();
-
-  /* ---------- the scene, built once ---------- */
-  const scene = useMemo(() => {
-    const sc = new THREE.Scene();
-    const c = (n: string) => tokenColor(n);
-    const herb = c("--diet-herb"), carn = c("--diet-carn"), other = c("--diet-other");
-    const dietColor = (f: Family) => ({ herb, carn, other })[dietOf(f).key];
-    sc.background = c("--surface");
-
-    // the strata: a translucent wall per epoch, darker as time goes on within each period, with a line at each boundary
-    const line = c("--gray-500");
-    for (const p of data.periods) {
-      const h = (p.start - p.end) * K;
-      const col = c(periodToken(p.name)).lerp(new THREE.Color("#fff"), p.name.startsWith("Early") ? 0.45 : p.name.startsWith("Middle") ? 0.25 : 0.05);
-      const wall = new THREE.Mesh(
-        new THREE.CylinderGeometry(R, R, h, 96, 1, true),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
-      );
-      wall.position.y = (yOf(p.start) + yOf(p.end)) / 2;
-      sc.add(wall);
-      const ring = new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(Array.from({ length: 97 }, (_, i) => new THREE.Vector3(R * Math.cos((i / 96) * Math.PI * 2), 0, R * Math.sin((i / 96) * Math.PI * 2)))),
-        new THREE.LineBasicMaterial({ color: line, transparent: true, opacity: 0.6 }),
-      );
-      ring.position.y = yOf(p.start);
-      sc.add(ring);
-    }
-
-    // the K–Pg boundary: the layer the asteroid left, closing the column
-    const kpg = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.04, R * 1.04, 0.5, 96), new THREE.MeshBasicMaterial({ color: c("--cursor") }));
-    kpg.position.y = yOf(TIME[1]) - 0.25;
-    sc.add(kpg);
-
-    // the threads: three sectors, one per lineage; inside each, families by first appearance
-    const threads: Thread[] = [];
-    GROUPS.forEach((g, gi) => {
-      const fams = data.families.filter((f) => groupOf(f)?.key === g.key).sort((a, b) => b.range_ma[0] - a.range_ma[0]);
-      fams.forEach((f, i) => {
-        const a = ((gi + (i + 0.5) / fams.length) / GROUPS.length) * Math.PI * 2;
-        const r = R * (i % 2 ? 0.55 : 0.78);
-        const [from, to] = f.range_ma;
-        const h = Math.max(0.4, (from - to) * K);
-        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, h, 8), new THREE.MeshBasicMaterial({ color: dietColor(f), transparent: true }));
-        mesh.position.set(r * Math.cos(a), (yOf(from) + yOf(to)) / 2, r * Math.sin(a));
-        sc.add(mesh);
-        threads.push({ f, x: mesh.position.x, z: mesh.position.z, mesh });
-      });
-    });
-
-    // the fossils: one grain each, at its age, scattered around its family's thread
-    const byFam = new Map(threads.map((th) => [th.f.family, th]));
-    const pos: number[] = [], cols: number[] = [];
-    let seed = 1;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (const fo of data.fossils) {
-      const th = fo.family ? byFam.get(fo.family) : undefined;
-      if (!th) continue;
-      const a = rnd() * Math.PI * 2, d = 0.3 + rnd() * 0.5;
-      pos.push(th.x + d * Math.cos(a), yOf(fo.mid), th.z + d * Math.sin(a));
-      const col = dietColor(th.f);
-      cols.push(col.r, col.g, col.b);
-    }
-    const grains = new THREE.Points(
-      new THREE.BufferGeometry()
-        .setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-        .setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)),
-      new THREE.PointsMaterial({ size: 0.18, vertexColors: true, transparent: true, opacity: 0.55 }),
-    );
-    sc.add(grains);
-
-    // now: a disc at the current depth
-    const now = new THREE.Mesh(
-      new THREE.RingGeometry(R * 1.01, R * 1.06, 96).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: c("--cursor"), side: THREE.DoubleSide }),
-    );
-    sc.add(now);
-    const plane = new THREE.Mesh(
-      new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: c("--cursor"), transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    sc.add(plane);
-
-    return { sc, threads, now, plane };
-  }, [data]);
-
-  /* ---------- renderer and camera ---------- */
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const gl = useRef<{ renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera } | null>(null);
-  useEffect(() => {
-    const renderer = new THREE.WebGLRenderer({ canvas: canvasRef.current!, antialias: true });
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-    gl.current = { renderer, camera: new THREE.PerspectiveCamera(32, 1, 0.1, 1000) };
-    return () => { renderer.dispose(); gl.current = null; };
-  }, []);
-
-  /* which families are alive now */
-  const alive = useMemo(() => scene.threads.filter(({ f }) => f.range_ma[0] >= t && f.range_ma[1] <= t), [scene, t]);
-
-  /* draw: on every change of time, angle or size (no loop running in the background) */
-  useEffect(() => {
-    const g = gl.current;
-    if (!g) return;
-    const { renderer, camera } = g;
-    renderer.setSize(W, H, false);
-    camera.aspect = W / H;
-    // a little further on narrow screens, so the whole core fits across
-    const wide = W >= 700;
-    const D = R * (wide ? 4.6 : 5.6), y = yOf(t);
-    camera.position.set(D * Math.sin(az), y + D * 0.24, D * Math.cos(az));
-    camera.lookAt(0, y - 3, 0);
-    // on wide screens the core sits right of center, clear of the story card
-    if (wide) camera.setViewOffset(W, H, -Math.min(200, W * 0.16), 0, W, H); else camera.clearViewOffset();
-    camera.updateProjectionMatrix();
-    scene.now.position.y = y;
-    scene.plane.position.y = y;
-    const on = new Set(alive);
-    for (const th of scene.threads) (th.mesh.material as THREE.MeshBasicMaterial).opacity = on.has(th) ? 1 : 0.3;
-    renderer.render(scene.sc, camera);
-
-    // HTML labels follow their 3D points: the families alive now, and the epochs at the core's edge
-    const box = labels.current;
-    if (!box) return;
-    const place = (el: HTMLElement, v: THREE.Vector3) => {
-      const p = v.clone().project(camera);
-      const vis = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
-      el.style.display = vis ? "" : "none";
-      el.style.transform = `translate(${((p.x + 1) / 2) * W}px, ${((1 - p.y) / 2) * H}px)`;
-    };
-    box.querySelectorAll<HTMLElement>("[data-fam]").forEach((el) => {
-      const th = scene.threads.find((x) => x.f.family === el.dataset.fam);
-      if (th) place(el, new THREE.Vector3(th.x, y + 0.6, th.z));
-    });
-    // epochs: on the side of the core facing left on screen
-    const side = new THREE.Vector3(-Math.cos(az), 0, Math.sin(az)).multiplyScalar(R * 1.15);
-    box.querySelectorAll<HTMLElement>("[data-period]").forEach((el) => {
-      const p = data.periods.find((x) => x.name === el.dataset.period)!;
-      place(el, new THREE.Vector3(side.x, (yOf(p.start) + yOf(p.end)) / 2, side.z));
-    });
-  }, [scene, t, az, W, H, alive, data.periods]);
-
-  /* ---------- input: drag turns the core, the wheel moves through time ---------- */
-  const drag = useRef<{ x: number; az: number } | null>(null);
-  const onWheel = (e: WheelEvent) => {
-    e.preventDefault();
-    setPlaying(false);
-    setT((v) => Math.min(TIME[0], Math.max(TIME[1], v - e.deltaY * 0.05)));
-  };
-  useEffect(() => {
-    const el = canvasRef.current!;
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /* ---------- playback, as in the time machine ---------- */
   const hold = useRef(0);
   useEffect(() => {
     if (!playing) return;
-    let raf = 0, last = performance.now();
+    let raf = 0, last = performance.now(), pos = latest.current.t;
     const step = (now: number) => {
       const dt = Math.min(100, now - last);
       last = now;
       if (now >= hold.current) {
-        const { t } = latest.current;
-        let next = t - (dt / 1000) * MYR_PER_SEC;
-        const ch = CHAPTERS.find((c) => c.t < t - 1e-6 && c.t >= next);
+        let next = pos - (dt / 1000) * MYR_PER_SEC;
+        const ch = CHAPTERS.find((c) => c.t < pos - 1e-6 && c.t >= next);
         if (ch) { next = ch.t; hold.current = now + PAUSE_MS; }
         if (next <= TIME[1]) { next = TIME[1]; setPlaying(false); }
-        setT(next);
+        pos = next;
+        scrollTo({ top: scrollFor(next), behavior: "auto" });
       }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, latest]);
+    // any scroll by hand (wheel, touch, keys) stops it
+    const stop = () => setPlaying(false);
+    addEventListener("wheel", stop, { passive: true });
+    addEventListener("touchmove", stop, { passive: true });
+    return () => { cancelAnimationFrame(raf); removeEventListener("wheel", stop); removeEventListener("touchmove", stop); };
+  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
   const play = () => {
-    if (!playing && t <= TIME[1] + 0.05) setT(TIME[0]);
+    if (!playing && end) scrollTo({ top: scrollFor(TIME[0]) });
     hold.current = 0;
     setPlaying(!playing);
   };
 
-  const ma = fMa(Math.round(t));
-  const chapter = chapterAt(t);
-  const epoch = data.periods.find((p) => p.start >= t && p.end <= t)?.name ?? "";
-  const end = t <= TIME[1] + 0.5;
-  const label = `A core of rock cut through time, now at ${ma} million years ago (${epoch}). `
-    + `${alive.length} of ${scene.threads.length} families are alive: ${alive.map((x) => x.f.family).join(", ") || "none"}.`;
+  const label = `A column of rock from 252 million years ago (top) to the asteroid 66 million years ago (bottom), `
+    + `one band per epoch. ${lanes.length} dinosaur families are vertical threads through the epochs they lived in, `
+    + `thicker where more fossils were found. Now at ${ma} million years ago (${epoch}): ${nAlive} families alive.`;
 
   return (
     <div className={s.page}>
@@ -242,34 +167,86 @@ function Core({ data }: { data: AppData }) {
         <h1 className={s.title}>Deep Lineages <span>· deep time prototype</span></h1>
       </header>
 
-      <div className={s.stage}>
-        <div className={s.canvasWrap} ref={wrap}>
-          <canvas
-            ref={canvasRef} className={s.canvas} role="img" aria-label={label}
-            onPointerDown={(e) => { drag.current = { x: e.clientX, az }; e.currentTarget.setPointerCapture(e.pointerId); }}
-            onPointerMove={(e) => { if (drag.current) setAz(drag.current.az - (e.clientX - drag.current.x) * 0.008); }}
-            onPointerUp={() => { drag.current = null; }}
-          />
-          <div className={s.labels} ref={labels} aria-hidden="true">
-            {alive.map(({ f }) => <span key={f.family} data-fam={f.family} className={s.fam}>{f.family}</span>)}
-            {data.periods.map((p) => <span key={p.name} data-period={p.name} className={s.epoch}>{p.name}</span>)}
+      <div className={s.layout}>
+        <div className={s.column} ref={col} style={{ height: H }}>
+          {/* lineage names over their columns, staying at the top of the window */}
+          <div className={s.groups} aria-hidden="true">
+            {GROUPS.map((g, gi) => (
+              <span key={g.key} style={{ left: groupSpan[gi].x0, width: groupSpan[gi].x1 - groupSpan[gi].x0 }}>
+                {narrow ? g.label.slice(0, 5) + "." : g.label}
+              </span>
+            ))}
           </div>
-          {end && <div className={`${s.impact} ${reduce ? "" : s.flash}`} style={{ animationDuration: `${durationOf("--dur-long")}ms` }} />}
+          {/* the bands: one per epoch, its name staying in view while you are inside it */}
+          {data.periods.map((p) => (
+            <div key={p.name} className={`${s.band} ${s[periodToken(p.name)]} ${s[`shade${shade(p.name)}`]}`}
+              style={{ top: y(p.start), height: (p.start - p.end) * PX }}>
+              <span className={s.bandName}>{narrow ? p.name.replace(/ (Triassic|Jurassic|Cretaceous)/, (m) => ` ${m.trim().slice(0, 3)}.`) : p.name}</span>
+            </div>
+          ))}
+          <div className={s.kpg} style={{ top: H }}><span>66 Ma · the asteroid</span></div>
+
+          <svg className={s.svg} width={W} height={H} role="img" aria-label={label}>
+            {/* Ma ticks in the gutter */}
+            {ticks.map((m) => (
+              <g key={m} className={s.tick}>
+                <line x1={gutter - 8} x2={gutter - 2} y1={y(m)} y2={y(m)} />
+                <text x={gutter - 10} y={y(m)} dy=".32em" textAnchor="end">{m}</text>
+              </g>
+            ))}
+            {/* chapter marks */}
+            {CHAPTERS.map((c) => (
+              <line key={c.t} className={s.chapterMark} x1={gutter} x2={W} y1={y(c.t)} y2={y(c.t)} />
+            ))}
+            {/* the threads */}
+            {lanes.map((l, i) => {
+              const x = xOf(i), d = dietOf(l.f), on = alive(l.f);
+              const [a, b] = l.f.range_ma, all = famRecord(l.f);
+              const maxW = Math.min(laneW - 2, narrow ? 10 : 22);
+              return (
+                <g key={l.f.family} className={on ? s.alive : s.thread} style={{ color: d.color }}>
+                  <title>{`${l.f.family} · ${d.label} · ${fMa(a)}–${fMa(b)} Ma`}</title>
+                  {/* the full record, faint */}
+                  <line x1={x} x2={x} y1={y(all[0])} y2={y(all[1])} className={s.faint} />
+                  {/* the main range */}
+                  <line x1={x} x2={x} y1={y(a)} y2={y(b)} className={s.core} />
+                  {/* thickness: fossils per 2 Myr, as one smooth shape */}
+                  {l.shape && <path d={l.shape(x, maxW, y)} style={{ fill: d.fill, stroke: d.color }} className={s.bin} />}
+                  <text className={s.famName} transform={`translate(${x + 3.5}, ${y(all[0]) - 6}) rotate(-90)`}>{l.f.family}</text>
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* now: stays at the same height of the window while the column scrolls under it */}
+          <div className={s.nowTrack} style={{ top: TOP, height: H - TOP }}>
+            <div className={s.now} style={{ top: `${NOW * 100}vh` }}>
+              <span className={s.nowLabel}>{ma} Ma</span>
+              {/* the families alive now, named right under the line */}
+              {lanes.map((l, i) => alive(l.f) && (
+                <span key={l.f.family} className={s.nowFam} style={{ left: xOf(i) }} aria-hidden="true">{l.f.family}</span>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <section className={s.story} aria-live="polite">
-          <p className={s.clock}>{ma} <span>Ma</span></p>
-          <p className={s.epochNow}>{epoch}</p>
-          <h2>{end ? "The asteroid" : chapter.title}</h2>
-          <p>{end ? "A thin layer of iridium-rich clay closes the column: above it, none of these threads go on (except the birds, which are not shown here)." : chapter.text}</p>
-          <p className={s.count}>{alive.length} of {scene.threads.length} families alive · drag to turn; scroll or use the slider to move in time</p>
-        </section>
-
-        <ul className={s.legend} aria-label="Thread colors: diet">
-          {(["herbivore", "carnivore", "none"] as const).map((k) => (
-            <li key={k}><span className={`${s.sw} swatch-${DIET[k].key}`} />{k === "none" ? "Omnivore / no data" : DIET[k].label}</li>
-          ))}
-        </ul>
+        <aside className={s.aside}>
+          <div className={s.sticky}>
+            <MiniGlobe data={data} t={t} size={compact ? 120 : 300} />
+            <div className={s.story} aria-live="polite">
+              <p className={s.clock}>{ma} <span>Ma</span></p>
+              <p className={s.epochNow}>{epoch}</p>
+              <h2>{end ? "The asteroid" : chapter.title}</h2>
+              {!compact && <p>{end ? "A thin layer of iridium-rich clay closes the column: none of these threads go on above it (only the birds, not shown here)." : chapter.text}</p>}
+              <p className={s.count}>{nAlive} of {lanes.length} families alive</p>
+            </div>
+            <ul className={s.legend} aria-label="Thread colors: diet">
+              {(["herbivore", "carnivore", "none"] as const).map((k) => (
+                <li key={k}><span className={`${s.sw} swatch-${DIET[k].key}`} />{k === "none" ? "Omnivore / no data" : DIET[k].label}</li>
+              ))}
+            </ul>
+          </div>
+        </aside>
       </div>
 
       <div className={s.controls}>
@@ -278,29 +255,84 @@ function Core({ data }: { data: AppData }) {
             {playing ? <path d="M4 3h3.5v12H4zM10.5 3H14v12h-3.5z" /> : <path d="M5 2.5v13l11-6.5z" />}
           </svg>
         </button>
-        <label className={s.slider}>
-          <span className="sr-only">Time</span>
-          <input
-            type="range" min={-TIME[0]} max={-TIME[1]} step={1} value={-Math.round(t)}
-            aria-valuetext={`${ma} million years ago, ${epoch}`}
-            onChange={(e) => { setPlaying(false); setT(-Number(e.target.value)); }}
-          />
-        </label>
-        <label className={s.turn}>
-          <span>Turn</span>
-          <input type="range" min={-314} max={314} step={1} value={Math.round(((((az + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * 100)}
-            aria-valuetext={`${Math.round((az * 180) / Math.PI) % 360} degrees`}
-            onChange={(e) => setAz(Number(e.target.value) / 100)} />
-        </label>
+        <p className={s.hint}>Scroll down to move forward in time</p>
         <nav aria-label="Chapters" className={s.chapters}>
           {CHAPTERS.map((c) => (
             <button key={c.t} type="button" aria-current={c === chapter ? "step" : undefined}
-              onClick={() => { setPlaying(false); setT(c.t); }} title={c.title}>
+              onClick={() => { setPlaying(false); go(c.t); }} title={c.title}>
               {fMa(c.t)}
             </button>
           ))}
         </nav>
       </div>
+    </div>
+  );
+}
+
+/* ---------- the small globe: continents of the moment, its fossils as dots ---------- */
+function MiniGlobe({ data, t, size }: { data: AppData; t: number; size: number }) {
+  const globe = useRef<GlobeMethods | undefined>(undefined);
+  const colors = useMemo(() => ({
+    ocean: tokenColor("--ocean"), land: tokenColor("--land"), surface: tokenColor("--surface"),
+    herb: tokenColor("--diet-herb"), carn: tokenColor("--diet-carn"), other: tokenColor("--diet-other"),
+  }), []);
+  const oceanMat = useMemo(() => new MeshBasicMaterial({ color: colors.ocean }), [colors.ocean]);
+
+  const tKey = Math.round(t);
+  const snapT = data.nearestSnap(tKey);
+  const [snaps, setSnaps] = useState<Record<number, Snapshot>>({});
+  useEffect(() => {
+    const want = new Set([snapT, data.nearestSnap(tKey - FOSSIL_WINDOW), data.nearestSnap(tKey + FOSSIL_WINDOW)]);
+    for (const x of want) if (!snaps[x]) loadSnapshot(x, data.paleo).then((sn) => setSnaps((p) => (p[x] ? p : { ...p, [x]: sn })));
+  }, [snapT, tKey, data, snaps]);
+  const [land, setLand] = useState<object[]>([]);
+  useEffect(() => { const c = snaps[snapT]?.coast; if (c) setLand(c.features); }, [snaps, snapT]);
+
+  const famOf = useMemo(() => new Map(data.families.map((f) => [f.family, f])), [data.families]);
+  const dots = useMemo(() => {
+    const out: { lat: number; lng: number; c: string }[] = [];
+    for (const fo of data.fossils) {
+      if (Math.abs(fo.mid - tKey) >= FOSSIL_WINDOW) continue;
+      const xy = snaps[fo.snap]?.locs?.[fo.loc] ?? fo.pbdb;
+      if (!xy) continue;
+      const f = fo.family ? famOf.get(fo.family) : undefined;
+      out.push({ lng: xy[0], lat: xy[1], c: colors[f ? dietOf(f).key : "other"] });
+    }
+    return out;
+  }, [data.fossils, snaps, famOf, tKey, colors]);
+
+  // turn toward this chapter's fossils, once per chapter (a jump when motion is reduced)
+  const chapter = chapterAt(t);
+  const turned = useRef<unknown>(null);
+  useEffect(() => {
+    if (turned.current === chapter || !globe.current || !dots.length) return;
+    const ev = chapter.events?.[0];
+    let x = 0, yy = 0, z = 0;
+    for (const d of dots) {
+      const la = (d.lat * Math.PI) / 180, lo = (d.lng * Math.PI) / 180;
+      x += Math.cos(la) * Math.cos(lo); yy += Math.cos(la) * Math.sin(lo); z += Math.sin(la);
+    }
+    const to = ev ? { lat: ev.lat, lng: ev.lon } : { lat: (Math.atan2(z, Math.hypot(x, yy)) * 180) / Math.PI, lng: (Math.atan2(yy, x) * 180) / Math.PI };
+    turned.current = chapter;
+    globe.current.pointOfView({ ...to, altitude: 2.4 }, reducedMotion() ? 0 : durationOf("--dur-long"));
+  }, [chapter, dots]);
+  const onReady = () => {
+    const c = globe.current?.controls() as { autoRotate: boolean; enableZoom: boolean } | undefined;
+    if (c) { c.autoRotate = false; c.enableZoom = false; } // the wheel scrolls the page, not the globe
+  };
+
+  return (
+    <div className={s.globe} style={{ width: size, height: size }} role="img"
+      aria-label={`The world ${fMa(tKey)} million years ago: continents in their position then and ${dots.length} fossils from around that time.`}>
+      <Globe
+        ref={globe} width={size} height={size}
+        backgroundColor="rgba(0,0,0,0)" globeMaterial={oceanMat} showAtmosphere={false} animateIn={false}
+        onGlobeReady={onReady}
+        polygonsData={land} polygonCapColor={() => colors.land} polygonSideColor={() => colors.land}
+        polygonStrokeColor={() => false} polygonAltitude={0.004} polygonCapCurvatureResolution={8} polygonsTransitionDuration={0}
+        pointsData={dots} pointLat="lat" pointLng="lng" pointColor={(d) => (d as { c: string }).c}
+        pointAltitude={0.012} pointRadius={size < 200 ? 1.1 : 0.7} pointsMerge pointsTransitionDuration={0}
+      />
     </div>
   );
 }
