@@ -1,9 +1,9 @@
 /* The design tokens, live: every custom property on :root, read from the browser (so it never drifts from the CSS),
    with where each one is used, WCAG contrast for the colors, and the raw values that still aren't tokens.
    Open it at /#tokens. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import s from "./Tokens.module.css";
-import { checkRole, isColor, ratio, readTokens, ROLE_HELP, toHex, toRgb, type Token } from "../tokenTools";
+import { checkRole, DARK_ROLES, isColor, ratio, readTokens, ROLE_HELP, ROLES, toHex, toRgb, type RoleInfo, type Token } from "../tokenTools";
 
 type Sources = Record<string, string>;
 
@@ -102,6 +102,7 @@ export function Tokens() {
           page follows. <a href="#">← Back to the app</a>
         </p>
         <nav className={s.toc}>{groups.map(([g]) => <a key={g} href={`#tokens-${g}`} onClick={(e) => { e.preventDefault(); document.getElementById(`t-${g}`)?.scrollIntoView({ behavior: "smooth" }); }}>{g}</a>)}
+          <a href="#tokens-dark" onClick={(e) => { e.preventDefault(); document.getElementById("t-dark")?.scrollIntoView({ behavior: "smooth" }); }}>Dark theme</a>
           <a href="#tokens-raw" onClick={(e) => { e.preventDefault(); document.getElementById("t-raw")?.scrollIntoView({ behavior: "smooth" }); }}>Not tokenized yet</a></nav>
       </header>
 
@@ -145,6 +146,8 @@ export function Tokens() {
         </section>
       ))}
 
+      <DarkTheme />
+
       <section id="t-raw" className={s.section}>
         <h2>Not tokenized yet</h2>
         <p className={s.note}>Literal values written straight into the styles (outside <code>:root</code>). Each one is a candidate for a token, or for merging into an existing one.</p>
@@ -175,7 +178,7 @@ const INTRO: Record<string, string> = {
   "Semantic colors": "Named for what they do. Components use only these. Each one points at a primitive, so changing the palette never means hunting through the components. Each has a role (hover it): the role sets what WCAG asks of it, measured against the backgrounds it really sits on. Text colors also show their APCA level (Lc, the WCAG 3 draft), which catches dark text on mid tones that WCAG 2 lets through. Diets are a solid color (edges, dots), a fill, a text color on the fill and a hover tone, chosen to read apart with color blindness and in grayscale.",
   "Primitive colors": "The palette, named for what each color looks like (50 is near white, 900 near black). Components never use them directly: only the semantic tokens do. Contrast here is for reference only: whether a color passes depends on the role of the semantic token that uses it.",
 
-  "Type scale": "Every font size. Fixed sizes for the interface; the clamp() ones grow with the window, for titles and the story told over the map. --fs-2xs is only for text inside charts (axes, ticks): HTML labels start at --fs-xs.",
+  "Type scale": "Every font size. Fixed sizes for the interface; the clamp() one grows with the window, for dialog titles. --fs-2xs is only for text inside charts (axes, ticks): HTML labels start at --fs-xs.",
   "Font weight": "The four weights IBM Plex Sans is loaded in. Anything else would be faked by the browser.",
   "Font family": "IBM Plex Sans for everything, with system fallbacks; a system monospace for keys and code.",
   "Letter spacing": "Tight for big headings, wide and caps for small uppercase labels.",
@@ -183,8 +186,8 @@ const INTRO: Record<string, string> = {
   "Radius": "Corners, from small swatches to dialogs. --radius-full makes pills and dots.",
   "Border width": "Thin for edges and dividers, thick for dots and arcs that need to show at small sizes.",
   "Spacing": "A 4px scale with half steps: the name is how many 4px (--space-3 = 12px). 1–3px tweaks inside small controls stay as plain px on purpose.",
-  "Motion": "How long things take, and how they ease. Hover a row to play it. With the system's Reduce motion on, every duration drops to ~0 and the event pulse stands still (WCAG 2.3.3, 2.2.2).",
-  "Shadow": "Elevation, one per kind of surface, all in --shadow-color. --map-halo is a text shadow: a light outline so text reads where land slips behind it.",
+  "Motion": "How long things take, and how they ease. Hover a row to play it. With the system's Reduce motion on, every duration drops to ~0 (WCAG 2.3.3).",
+  "Shadow": "Elevation, one per kind of surface, all in --shadow-color.",
   "Focus": "The keyboard focus ring, shown only when navigating with the keyboard. Selection uses borders and fills, never the outline.",
   "Layer (z-index)": "The stacking order, lowest first. New layers go here, not as numbers in a component.",
 };
@@ -202,7 +205,6 @@ function preview(g: string, t: Token) {
   if (g === "Motion") return <span className={s.motion} style={t.name.startsWith("--dur-") ? { ["--d" as string]: v } : { ["--e" as string]: v }} title="Hover the row to play it" />;
   if (g === "Spacing") return <span className={s.spaceBar} style={{ width: v }} />;
   if (g === "Border width") return <span className={s.box} style={{ borderWidth: v, borderColor: "var(--text)" }} />;
-  if (g === "Shadow" && t.name === "--map-halo") return <span className={s.haloDemo} style={{ textShadow: v }}>Late Cretaceous</span>;
   if (g === "Shadow") return <span className={s.box} style={{ boxShadow: v, border: 0 }} />;
   return null;
 }
@@ -221,8 +223,8 @@ function focusPreview(name: string) {
 }
 
 /** Role and the real pairs for a semantic color, judged by what that role needs. */
-function RoleCells({ name, probe }: { name: string; probe: HTMLElement }) {
-  const r = checkRole(name, probe);
+function RoleCells({ name, probe, roles = ROLES }: { name: string; probe: HTMLElement; roles?: Record<string, RoleInfo> }) {
+  const r = checkRole(name, probe, roles);
   if (!r) return <><td className={s.na}>—</td><td className={s.na}>no role yet</td></>;
   return (
     <>
@@ -237,9 +239,48 @@ function RoleCells({ name, probe }: { name: string; probe: HTMLElement }) {
   );
 }
 
+/** The dark theme (the cover): the roles .theme-dark restates, shown and measured inside that theme, so each
+    color is checked against the dark surfaces it really sits on. */
+const DARK = { ...ROLES, ...DARK_ROLES };
+function DarkTheme() {
+  const scope = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
+  const [list, setList] = useState<Token[]>([]);
+  useEffect(() => { if (scope.current) setList(readTokens(".theme-dark", scope.current)); }, []);
+  const colors = list.filter((t) => isColor(t.group));
+  return (
+    <section id="t-dark" className={s.section}>
+      <h2>Dark theme <span>{colors.length} · .theme-dark, on the cover</span></h2>
+      <p className={s.note}>
+        The cover is dark. Instead of new colors for its components, <code>.theme-dark</code> (in <code>global.css</code>) gives
+        some semantic roles a new value, so everything inside follows. It is on the whole page while the cover shows, and
+        off in the other views. The roles below are measured inside the theme, against its dark surfaces. The globe keeps
+        the light map colors (sea, land, diet dots), read outside the theme.
+      </p>
+      <div ref={scope} className={`theme-dark ${s.darkScope}`}>
+        <span ref={probe} hidden />
+        {probe.current && <Failures names={colors.map((x) => x.name)} probe={probe.current} roles={DARK} />}
+        <div className={s.tableWrap}><table className={s.table}>
+          <thead><tr><th>Token</th><th>Preview</th><th>Value in the dark theme</th><th>Role</th><th>Contrast where it's used</th></tr></thead>
+          <tbody>
+            {colors.map((t) => (
+              <tr key={t.name}>
+                <td><code className={s.name}>{t.name}</code></td>
+                <td className={s.preview}><span className={s.sw} style={{ background: `var(${t.name})` }} /></td>
+                <td className={s.value}><code>{t.raw}</code>{probe.current && <small>→ {(() => { const c = toRgb(`var(${t.name})`, probe.current!); return c ? toHex(c) : ""; })()}</small>}</td>
+                {probe.current ? <RoleCells name={t.name} probe={probe.current} roles={DARK} /> : <><td /><td /></>}
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+  );
+}
+
 /** The semantic colors that miss their requirement somewhere. */
-function Failures({ names, probe }: { names: string[]; probe: HTMLElement }) {
-  const bad = names.map((n) => ({ n, r: checkRole(n, probe) })).filter((x) => x.r && !x.r.pass);
+function Failures({ names, probe, roles = ROLES }: { names: string[]; probe: HTMLElement; roles?: Record<string, RoleInfo> }) {
+  const bad = names.map((n) => ({ n, r: checkRole(n, probe, roles) })).filter((x) => x.r && !x.r.pass);
   return bad.length === 0
     ? <p className={`${s.summary} ${s.summaryOk}`}>Every semantic color meets the requirement of its role ✓</p>
     : <p className={s.summary}><b>{bad.length} real failure{bad.length > 1 ? "s" : ""}:</b> {bad.map((x) => <code key={x.n}>{x.n}</code>)}</p>;

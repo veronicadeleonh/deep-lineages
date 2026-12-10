@@ -2,15 +2,16 @@
    contrast, and highlight the elements that use a token. */
 export type Token = { name: string; raw: string; value: string; group: string };
 
-/** Every custom property declared on :root, in the order it is written. */
-export function readTokens(): Token[] {
+/** Every custom property declared on :root (or on another rule, like .theme-dark), in the order it is written.
+    `scope` is an element under that rule, to read the values as they resolve there. */
+export function readTokens(selector = ":root", scope: Element = document.documentElement): Token[] {
   const out: Token[] = [];
-  const cs = getComputedStyle(document.documentElement);
+  const cs = getComputedStyle(scope);
   for (const sheet of Array.from(document.styleSheets)) {
     let rules: CSSRuleList;
     try { rules = sheet.cssRules; } catch { continue; }
     for (const r of Array.from(rules)) {
-      if (!(r instanceof CSSStyleRule) || r.selectorText !== ":root") continue;
+      if (!(r instanceof CSSStyleRule) || r.selectorText !== selector) continue;
       for (const prop of Array.from(r.style)) {
         if (!prop.startsWith("--") || prop.startsWith("--lightningcss")) continue; // skip the build tool's own
         const raw = r.style.getPropertyValue(prop).trim();
@@ -32,7 +33,7 @@ function groupOf(name: string, raw: string): string {
   if (name.startsWith("--lh-")) return "Line height";
   if (name.startsWith("--z-")) return "Layer (z-index)";
   if (name.startsWith("--focus-")) return "Focus";
-  if ((name.startsWith("--shadow") && name !== "--shadow-color") || name === "--map-halo") return "Shadow";
+  if (name.startsWith("--shadow") && name !== "--shadow-color") return "Shadow";
   if (name === "--font" || name === "--mono") return "Font family";
   const color = CSS.supports("color", raw) || /^var\(|^color-mix/.test(raw);
   if (color && /^--[a-z]+-\d+$/.test(name) && !raw.startsWith("var(")) return "Primitive colors"; // --gray-100, --amber-600…
@@ -135,7 +136,7 @@ export const ROLE_HELP: Record<Role, string> = {
 };
 export type RoleInfo = { role: Role; on?: string[]; note?: string; inverse?: boolean }; // inverse: a background, measured against the text on it
 const PAPER = ["--bg", "--surface", "--surface-2"];
-const MAP = ["--surface", "--ocean", "--land"]; // the time machine map sits on --surface, the globe is --ocean
+const MAP = ["--surface", "--ocean", "--land"]; // the maps sit on --surface; on them, --ocean and --land
 export const ROLES: Record<string, RoleInfo> = {
   "--bg": { role: "background" },
   "--surface": { role: "background" },
@@ -150,15 +151,11 @@ export const ROLES: Record<string, RoleInfo> = {
   "--surface-disabled": { role: "disabled" },
   "--cursor": { role: "graphic", on: ["--surface", "--bg", "--ocean"], note: "Also the big year on the map (large text)" },
   "--accent-text": { role: "text", on: ["--surface", "--bg"] },
-  "--map-accent-text": { role: "text", on: MAP, note: "Chapter label and links over the map" },
   "--accent-soft": { role: "background", note: "The fill of what's chosen or active; the text on it is measured from the other side" },
   "--accent-edge": { role: "decorative", note: "Edge of an --accent-soft fill. The fill and the text already mark it, so the edge needs no 3:1" },
   "--scrim": { role: "decorative", note: "Dims the app behind a dialog; the dialog's own surface carries the contrast" },
-  "--veil": { role: "background", note: "--surface at 85%, so text reads over the map" },
   "--accent-bg": { role: "text", on: ["--surface", "--bg"], inverse: true, note: "Measured against the light text on top of it" },
-  "--map-ink": { role: "text", on: MAP, note: "The story told over the map" },
-  "--map-ink-2": { role: "text", on: MAP },
-  "--map-dot": { role: "graphic", on: MAP },
+  "--map-ink": { role: "text", on: MAP, note: "Labels over the maps" },
   "--dot": { role: "graphic", on: MAP, note: "Drawn at 55% opacity: the real contrast is lower" },
   "--area": { role: "decorative", note: "The fill under the curve; --area-edge carries the shape" },
   "--area-edge": { role: "graphic", on: ["--surface"] },
@@ -179,11 +176,21 @@ export const ROLES: Record<string, RoleInfo> = {
   "--period-tri": { role: "graphic", on: ["--surface"] },
   "--period-jur": { role: "graphic", on: ["--surface"] },
   "--period-cre": { role: "graphic", on: ["--surface"] },
+  "--stage-dark": { role: "background", note: "The dark theme's --surface (the cover): see the dark theme section" },
+  "--star": { role: "decorative", note: "The cover's sky: points behind the globe, on --stage-dark" },
+  "--globe-pick": { role: "graphic", on: ["--stage-dark"], note: "The chosen dinosaur's fossils on the globe. Each dot has a thin --stage-dark ring, which carries the contrast over sea and land: measured against the ring" },
 };
 
-/** Every real pair for a semantic color, measured against its requirement. */
-export function checkRole(name: string, probe: HTMLElement) {
-  const info = ROLES[name];
+/** In the dark theme (the cover) some roles sit on other things: only these differ from ROLES. */
+export const DARK_ROLES: Record<string, RoleInfo> = {
+  "--cursor": { role: "graphic", on: ["--surface", "--bg", "--surface-2"], note: "On the cover: the \"now\" line and its label, the chosen dinosaur's edge, the focus ring. Never over the globe's sea" },
+  "--accent-bg": { role: "text", on: ["--surface", "--bg"], inverse: true, note: "Buttons like \"Explore in depth\": measured against the dark text on top of it" },
+  "--diet-other-fill": { role: "decorative", note: "Dark here, so \"no data\" still recedes; the edge (--diet-other) carries the 3:1" },
+};
+
+/** Every real pair for a semantic color, measured against its requirement (`roles`: which table of roles to use). */
+export function checkRole(name: string, probe: HTMLElement, roles: Record<string, RoleInfo> = ROLES) {
+  const info = roles[name];
   if (!info) return null;
   const need = NEED[info.role];
   const c = toRgb(`var(${name})`, probe);

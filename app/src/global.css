@@ -14,12 +14,10 @@
   --gray-500: #6d8394;
   --gray-600: #5f6b76;
   --gray-700: #4a5763;
-  --gray-800: #434f5a;
   --gray-900: #18222b;
   --amber-300: #f0bd5c;  /* the light amber: amber on dark backgrounds (text and lines) */
   --amber-600: #b57500;
   --amber-700: #966100;  /* the darker amber: for amber that carries text */
-  --amber-800: #6e4600;  /* the darkest: amber text over the map (land and sea) */
   --green-300: #8fd3b0;
   --green-400: #7cc8a2;
   --green-800: #0b6b50;
@@ -49,17 +47,16 @@
   --cursor: var(--amber-600);      /* lines, fills, dots, icons, big numbers: needs 3:1 */
   --accent-text: var(--amber-700); /* amber text at normal size: needs 4.5:1 */
   --accent-bg: var(--amber-700);   /* amber behind light text (buttons, badges): needs 4.5:1 */
-  --map-accent-text: var(--amber-800); /* amber text over the map: 4.5:1 on --ocean and --land */
   --accent-soft: color-mix(in srgb, var(--cursor) 12%, var(--surface)); /* a light amber fill: what's chosen or active */
   --accent-edge: color-mix(in srgb, var(--cursor) 40%, transparent);     /* a light amber edge around an --accent-soft fill */
   /* overlays */
   --scrim: color-mix(in srgb, var(--text) 28%, transparent);   /* dims the app behind a dialog */
-  --veil: color-mix(in srgb, var(--surface) 85%, transparent); /* a near-opaque surface, so text reads over the map */
   /* maps */
   --ocean: var(--blue-100);
+  --star: var(--gray-0);           /* the cover's sky: points behind the globe */
+  --globe-pick: var(--amber-300);  /* the chosen dinosaur's fossils on the globe: light amber, read over sea and land */
   --land: var(--sage-300);
-  --map-ink: var(--text); --map-ink-2: var(--gray-800); --map-dot: var(--map-ink);
-  --map-halo: 0 0 2px var(--surface), 0 0 2px var(--surface), 0 0 4px var(--surface); /* text over the map: a light halo, so it reads where land slips behind it */
+  --map-ink: var(--text);
   --dot: var(--text-2);
   /* data: the diversity curves */
   --area: var(--gray-250);
@@ -108,13 +105,12 @@
   --shadow-md: 0 8px 24px color-mix(in srgb, var(--shadow-color) 12%, transparent);     /* dropdowns, floating cards */
   --shadow-lg: 0 24px 60px color-mix(in srgb, var(--shadow-color) 18%, transparent);    /* dialogs over the app */
   --shadow-lg-up: 0 -8px 24px color-mix(in srgb, var(--shadow-color) 18%, transparent); /* the mobile sheet, rising from the bottom */
-  --shadow-soft: 0 20px 60px color-mix(in srgb, var(--shadow-color) 8%, transparent);  /* the welcome panel, light over the map */
+  --shadow-soft: 0 20px 60px color-mix(in srgb, var(--shadow-color) 8%, transparent);  /* the cover's card and the globe's list of fossils */
   /* corner radii */
   --radius-xs: 2px;     /* legend swatches: small squares that must stay square */
   --radius-sm: 4px;     /* kbd keys */
   --radius-md: 8px;     /* buttons, inputs, chips */
   --radius-lg: 14px;    /* cards, dialogs */
-  --radius-xl: 20px;    /* the welcome panel */
   --radius-full: 999px; /* pills and circles */
   /* type scale: every font size in the app comes from here */
   --fs-2xs: 10px;   /* axis ticks */
@@ -132,7 +128,6 @@
   --fw-semibold: 600;
   --fw-bold: 700;
   /* letter spacing */
-  --tracking-display: -.02em;  /* the welcome headline */
   --tracking-tight: -.01em;    /* headings */
   --tracking-wide: .04em;      /* small labels */
   --tracking-caps: .08em;      /* UPPERCASE labels */
@@ -153,31 +148,21 @@
   --z-popover: 5;   /* "i" popovers, the search dropdown */
   --z-sheet: 10;    /* the panel as a bottom sheet on mobile */
   --z-tooltip: 20;  /* tooltips: above everything but dialogs */
-  --z-dialog: 50;   /* welcome and About */
+  --z-dialog: 50;   /* the About dialog */
   /* fluid sizes, for the big moments */
   --fs-title: clamp(22px, 3vw, 28px);        /* dialog title */
-  --fs-heading: clamp(24px, 2.4vw, 34px);    /* chapter title */
-  --fs-display: clamp(28px, 3vw, 44px);      /* welcome headline */
-  --fs-clock: clamp(40px, 6vw, 72px);        /* the time machine's year */
-  --fs-clock-compact: clamp(36px, 5vw, 56px);
-  --fs-lede: clamp(16px, 1.2vw, 18px);       /* intro text */
-  --fs-narration: clamp(16px, 1.45vw, 20px); /* the story, told over the map */
   --font: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   /* motion: how long things take, and how they ease. All of it is turned off below for people who ask
-     their system to reduce motion (WCAG 2.3.3; the event pulse would otherwise loop forever, 2.2.2) */
+     their system to reduce motion (WCAG 2.3.3) */
   --dur-fast: 150ms;    /* hover feedback: fills, opacity */
   --dur-base: 200ms;    /* panels, menus, sheets coming in */
-  --dur-slow: 400ms;    /* the welcome fading in */
-  --dur-fade: 600ms;    /* one map crossfading into the next */
   --dur-zoom: 260ms;    /* the timeline's animated zoom (read from JS) */
-  --dur-scene: 1100ms;  /* a chapter's story arriving */
-  --dur-long: 1600ms;   /* the welcome's continents; one beat of the event pulse */
+  --dur-long: 1600ms;   /* the globe turning toward a chosen dinosaur (read from JS) */
   --ease-out: ease-out;    /* things arriving */
-  --ease-in-out: ease;     /* crossfades */
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --dur-fast: 1ms; --dur-base: 1ms; --dur-slow: 1ms; --dur-fade: 1ms; --dur-zoom: 0ms; --dur-scene: 1ms; --dur-long: 1ms; }
+  :root { --dur-fast: 1ms; --dur-base: 1ms; --dur-zoom: 0ms; --dur-long: 1ms; }
   html { scroll-behavior: auto; }
 }
 * { box-sizing: border-box; }
@@ -282,8 +267,6 @@ button:disabled { color: var(--text-disabled) !important; background: var(--surf
   --diet-other-fill: var(--gray-700);         /* "no data" still recedes: dark, not near white */
   --diet-other-hover: var(--gray-600);
   /* roles built from --surface at :root keep the light value unless they are restated here */
-  --veil: color-mix(in srgb, var(--surface) 85%, transparent);
-  --map-halo: 0 0 2px var(--surface), 0 0 2px var(--surface), 0 0 4px var(--surface);
   --accent-soft: color-mix(in srgb, var(--cursor) 12%, var(--surface));
   --scrim: color-mix(in srgb, var(--stage-dark) 60%, transparent);
   background: var(--surface); color: var(--text);

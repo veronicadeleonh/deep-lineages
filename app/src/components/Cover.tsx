@@ -261,7 +261,7 @@ function CoverGlobe({ data, t, size, picked, dinos, onOpen }: { data: AppData; t
   }, [data]);
   const globe = useRef<GlobeMethods | undefined>(undefined);
   const colors = useMemo(() => ({
-    ocean: tokenColor("--ocean"), land: tokenColor("--land"), pick: tokenColor("--amber-300"), edge: tokenColor("--stage-dark"),
+    ocean: tokenColor("--ocean"), land: tokenColor("--land"), pick: tokenColor("--globe-pick"), edge: tokenColor("--stage-dark"),
     herb: tokenColor("--diet-herb"), carn: tokenColor("--diet-carn"), other: tokenColor("--diet-other"),
   }), []);
   const oceanMat = useMemo(() => new MeshBasicMaterial({ color: colors.ocean }), [colors.ocean]);
