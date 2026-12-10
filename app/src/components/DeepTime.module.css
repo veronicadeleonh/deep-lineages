@@ -1,102 +1,147 @@
-/* PROTOTYPE: deep time as a column of rock. The page scrolls through the column; the globe and the story stay
-   beside it; play and the chapters sit in a bar at the bottom. */
-.page { min-height: 100dvh; background: var(--surface); color: var(--text); }
+/* PROTOTYPE: the cover. One screen, no scrolling: the Earth in the middle, the dinosaurs of the moment and the
+   timeline along the bottom. */
+/* a dark page: the semantic roles are redefined here, so every component inside follows without changes.
+   Contrast on --stage-dark (#18222b), WCAG 2 / APCA: text 14.7 / Lc 99, text-2 12.1 / 85, text-3 10.7 / 77,
+   accent text (amber-300) 9.3 / 69, diet edges ≥ 3:1 (herb green-400 8.2, carn 3.3, other 4.1) */
+.page {
+  color-scheme: dark;
+  --surface: var(--stage-dark);
+  --bg: color-mix(in srgb, var(--gray-0) 6%, var(--stage-dark));      /* panels a step lighter: the globe's */
+  --surface-2: color-mix(in srgb, var(--gray-0) 9%, var(--stage-dark)); /* buttons */
+  --line: color-mix(in srgb, var(--gray-0) 18%, var(--stage-dark));
+  --text: var(--gray-50);
+  --text-2: var(--gray-200);
+  --text-3: var(--gray-300);
+  --cursor: var(--amber-300);
+  --accent-text: var(--amber-300);
+  --diet-herb: var(--green-400);              /* green-800 would vanish on dark (2.5:1) */
+  --diet-other-fill: var(--gray-700);         /* "no data" still recedes: dark, not near white */
+  --diet-other-hover: var(--gray-600);
+  /* roles built from --surface at :root keep the light value unless they are restated here */
+  --veil: color-mix(in srgb, var(--surface) 85%, transparent);
+  --map-halo: 0 0 2px var(--surface), 0 0 2px var(--surface), 0 0 4px var(--surface);
+  height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; background: var(--surface); color: var(--text);
+}
 .loading { padding: var(--space-8); color: var(--text-2); }
 
-.head { display: flex; align-items: baseline; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: var(--border-thin) solid var(--line); flex-wrap: wrap; }
-.back { font-size: var(--fs-md); color: var(--text); text-decoration: underline; text-decoration-color: var(--cursor); text-underline-offset: 3px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
 .title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: var(--tracking-tight); }
-.title span { font-weight: var(--fw-regular); color: var(--text-2); }
+.back { font-size: var(--fs-md); color: var(--text); text-decoration: underline; text-decoration-color: var(--cursor); text-underline-offset: 3px; }
 
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-6); padding: 0 var(--space-4); }
+/* ---------- the stage: the globe in the middle, the time in a corner, the card on the left ---------- */
+.stage { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; }
+.globe { cursor: grab; position: relative; }
+/* stars: white points in the background, under the globe */
+.stars { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: var(--gray-0); }
+.globe canvas { display: block; }
+.tipHead { margin: 0 0 var(--space-1-5); font-size: var(--fs-xs); letter-spacing: var(--tracking-caps); text-transform: uppercase; font-weight: var(--fw-semibold); color: var(--text-3); }
+.tipSil { width: 36px; height: 20px; flex: none; background: var(--text); -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+/* a clicked place: its list pinned, each dinosaur with a card a button */
+.globeWrap { position: relative; }
+.pinned {
+  position: absolute; z-index: var(--z-popover); width: 240px; max-height: 280px; overflow-y: auto;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-md); border: var(--border-thin) solid var(--line);
+  background: var(--bg); color: var(--text-2); font-size: var(--fs-sm); box-shadow: var(--shadow-soft);
+}
+.pinHead { display: flex; align-items: center; justify-content: space-between; }
+.pinHead .tipHead { margin: 0; }
+.pinClose { width: 28px; height: 28px; border: 0; border-radius: var(--radius-full); background: none; color: var(--text-2); font-size: var(--fs-xl); line-height: var(--lh-none); cursor: pointer; }
+.pinClose:hover { background: var(--surface-2); color: var(--text); }
+.pinList { margin: var(--space-1) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-0-5); }
+.pinRow { width: 100%; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1-5); border-radius: var(--radius-sm); font: inherit; text-align: left; background: none; border: 0; color: inherit; }
+button.pinRow { cursor: pointer; }
+button.pinRow:hover { background: var(--surface-2); }
+button.pinRow:hover .tipName { text-decoration: underline; text-decoration-color: var(--cursor); text-underline-offset: 3px; }
+.pinRowOff .tipName { color: var(--text-2); font-weight: var(--fw-regular); }
+.tipSilNone { width: 36px; height: 20px; flex: none; }
+.tipName { color: var(--text); font-weight: var(--fw-semibold); }
+.tipN { margin-left: auto; padding-left: var(--space-3); color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* the key to the globe's dots, in the stage's bottom-left corner */
+.globeKey { position: absolute; left: var(--space-4); bottom: var(--space-2); margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); font-size: var(--fs-sm); color: var(--text-2); pointer-events: none; }
+.globeKey li { display: flex; align-items: center; gap: var(--space-2); }
+.keyTitle { font-size: var(--fs-xs); letter-spacing: var(--tracking-caps); text-transform: uppercase; font-weight: var(--fw-semibold); color: var(--text-3); margin-bottom: var(--space-0-5); }
+.keyDot { width: 10px; height: 10px; border-radius: var(--radius-full); flex: none; box-shadow: 0 0 0 var(--border-thin) var(--surface); }
+.keyPick { width: 13px; height: 13px; }
+.keyNote { color: var(--text-3); }
+.when { position: absolute; top: var(--space-2); left: var(--space-4); pointer-events: none; }
+.when p { margin: 0; }
+.clock { font-size: var(--fs-clock-compact); font-weight: var(--fw-bold); line-height: var(--lh-none); font-variant-numeric: tabular-nums; letter-spacing: var(--tracking-display); }
+.clock span { display: block; margin-top: var(--space-1); font-size: var(--fs-md); font-weight: var(--fw-regular); letter-spacing: 0; color: var(--text-2); }
+.epochNow { margin-top: var(--space-2) !important; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--accent-text); }
+.count { margin-top: var(--space-1) !important; font-size: var(--fs-sm); color: var(--text-3); }
 
-/* ---------- the column ---------- */
-/* room below the asteroid so 66 Ma can reach the "now" line; a margin of the column, so the grid row (and the
-   sticky globe beside it) grows with it */
-.column { position: relative; margin-bottom: 60vh; }
-.band { position: absolute; left: 0; right: 0; border-top: var(--border-thin) solid color-mix(in srgb, var(--band) 45%, var(--surface)); }
+/* the card of one dinosaur */
+.card {
+  position: absolute; top: var(--space-2); right: var(--space-4); z-index: var(--z-raised); max-height: calc(100% - var(--space-4));
+  width: min(320px, calc(100% - 2 * var(--space-4))); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-4) var(--space-5); background: var(--bg); border: var(--border-thin) solid var(--line); border-radius: var(--radius-lg);
+}
+.card h2 { margin: 0; font-size: var(--fs-2xl); font-weight: var(--fw-bold); letter-spacing: var(--tracking-tight); }
+.card h2:focus { outline: none; }
+.close { position: absolute; top: var(--space-2); right: var(--space-2); width: 32px; height: 32px; border: 0; border-radius: var(--radius-full); background: none; color: var(--text-2); font-size: var(--fs-2xl); line-height: var(--lh-none); cursor: pointer; }
+.close:hover { background: var(--surface-2); color: var(--text); }
+.cardSil { display: block; width: 100%; height: 64px; background: var(--text); -webkit-mask: var(--src) left center / contain no-repeat; mask: var(--src) left center / contain no-repeat; }
+.meta { margin: 0; display: flex; align-items: center; gap: var(--space-1-5); font-size: var(--fs-sm); color: var(--text-2); }
+.facts { margin: 0; display: grid; gap: var(--space-1); font-size: var(--fs-sm); }
+.facts div { display: flex; gap: var(--space-2); }
+.facts dt { width: 56px; flex: none; color: var(--text-3); }
+.facts dd { margin: 0; color: var(--text); }
+.extract { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-normal); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.silNote { margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.deeper { align-self: flex-start; margin-top: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--cursor); color: var(--stage-dark); font-size: var(--fs-md); font-weight: var(--fw-semibold); text-decoration: none; }
+.deeper:hover { filter: brightness(1.08); }
+.browse { padding-top: var(--space-2); border-top: var(--border-thin) solid var(--line); display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.browse button { font: inherit; color: var(--text); background: none; border: 0; padding: var(--space-1) var(--space-1-5); border-radius: var(--radius-md); cursor: pointer; }
+.browse button:hover { background: var(--surface-2); }
+
+/* silhouettes: masked, in the text color; a family's stand-in is fainter */
+.dinoSil, .cardSil { -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.faint { opacity: .45; }
+
+/* ---------- the dinosaurs of this moment ---------- */
+.who { padding: var(--space-2) var(--space-4) 0; min-height: 76px; min-width: 0; }
+.none { margin: 0; padding: var(--space-4) 0; font-size: var(--fs-sm); color: var(--text-3); text-align: center; }
+.row { margin: 0; padding: 0 0 var(--space-2); list-style: none; display: flex; gap: var(--space-1-5); overflow-x: auto; scrollbar-width: thin; }
+.dino {
+  font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--surface-2); border: var(--border-thin) solid var(--line);
+  border-radius: var(--radius-md); padding: var(--space-1-5) var(--space-2-5); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-1); white-space: nowrap; min-width: 84px;
+}
+.dino:hover { border-color: var(--cursor); }
+.dino[aria-pressed="true"] { border-color: var(--cursor); box-shadow: 0 0 0 var(--border-thin) var(--cursor); }
+.dinoSil { display: block; width: 52px; height: 26px; background: var(--text); -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+
+/* ---------- the timeline: a wide strip scrolled sideways under a fixed "now" line ---------- */
+.trackWrap { position: relative; padding: var(--space-2) 0 var(--space-3); }
+.track { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; cursor: grab; touch-action: pan-x; }
+.track::-webkit-scrollbar { display: none; }
+.track:active { cursor: grabbing; }
+.track:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-width)); }
+.track svg { display: block; }
+.periodBg { fill: color-mix(in srgb, var(--band) 10%, var(--surface)); }
+.period { fill: color-mix(in srgb, var(--band) 55%, var(--surface)); }
 .tri { --band: var(--period-tri); }
 .jur { --band: var(--period-jur); }
 .cre { --band: var(--period-cre); }
-.shade1 { background: color-mix(in srgb, var(--band) 6%, var(--surface)); }
-.shade2 { background: color-mix(in srgb, var(--band) 11%, var(--surface)); }
-.shade3 { background: color-mix(in srgb, var(--band) 16%, var(--surface)); }
-/* the epoch's name stays at the top of the window while you are inside it */
-.bandName {
-  position: sticky; top: calc(var(--space-8) + var(--space-1)); z-index: var(--z-raised); display: inline-block; margin: var(--space-2) 0 0 var(--space-1);
-  padding: 1px var(--space-1-5); border-radius: var(--radius-sm); background: var(--veil);
-  font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-2);
-}
-.kpg { position: absolute; left: 0; right: 0; height: 6px; background: var(--cursor); }
-.kpg span { position: absolute; top: var(--space-8); left: var(--space-2); font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--accent-text); }
-
-.svg { position: absolute; inset: 0; overflow: visible; }
-.groups { position: sticky; top: 0; z-index: var(--z-popover); height: var(--space-8); background: var(--veil); border-bottom: var(--border-thin) solid var(--line); }
-.groups span { position: absolute; top: 0; line-height: var(--space-8); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-2); }
+.periodName { font-size: var(--fs-sm); font-weight: var(--fw-semibold); fill: var(--text); }
+.record { fill: color-mix(in srgb, var(--text) 32%, transparent); stroke: color-mix(in srgb, var(--text) 60%, transparent); stroke-width: var(--border-thin); }
 .tick line { stroke: var(--text-3); stroke-width: var(--border-thin); }
-.tick text { font-size: var(--fs-2xs); fill: var(--text-3); font-variant-numeric: tabular-nums; }
-.chapterMark { stroke: var(--text-3); stroke-width: var(--border-thin); stroke-dasharray: 2 4; opacity: .5; }
-
-.thread, .alive { transition: opacity var(--dur-fast) var(--ease-out); }
-.thread { opacity: .45; }
-.faint { stroke: currentColor; stroke-width: var(--border-thin); stroke-dasharray: 1 3; }
-.core { stroke: currentColor; stroke-width: 2px; }
-.bin { stroke-width: var(--border-thin); }
-.nowFam {
-  position: absolute; top: var(--space-1); margin-left: 3px; writing-mode: vertical-rl; /* beside its thread, not on it */
-  font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text); white-space: nowrap; text-shadow: var(--map-halo);
+.tick text { font-size: var(--fs-xs); fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.kpg { stroke: var(--cursor); stroke-width: 3px; }
+.edge { font-size: var(--fs-sm); font-weight: var(--fw-semibold); fill: var(--accent-text); }
+/* now: in the middle, over the strip */
+.now { position: absolute; top: var(--space-2); bottom: calc(var(--space-3) + 18px); left: 50%; width: 0; border-left: var(--focus-width) solid var(--cursor); pointer-events: none; }
+.now span {
+  position: absolute; top: -10px; left: 0; translate: -50% -50%; padding: 1px var(--space-2); border-radius: var(--radius-sm);
+  background: var(--cursor); color: var(--stage-dark); font-size: var(--fs-sm); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.famName { font-size: var(--fs-xs); color: var(--text-2); }
-.alive .famName { fill: var(--text); font-weight: var(--fw-semibold); }
+.trackHint { margin: 0; text-align: center; font-size: var(--fs-xs); color: var(--text-3); }
 
-/* now: a line that holds its place in the window */
-.nowTrack { position: absolute; left: 0; right: 0; pointer-events: none; z-index: var(--z-raised); }
-.now { position: sticky; height: 0; border-top: var(--focus-width) solid var(--cursor); }
-.nowLabel {
-  position: absolute; left: 0; top: 0; translate: 0 -50%; padding: 1px var(--space-1-5);
-  background: var(--cursor); color: var(--bg); border-radius: var(--radius-sm);
-  font-size: var(--fs-sm); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums;
-}
-
-/* ---------- beside the column: globe, story, legend ---------- */
-.sticky { position: sticky; top: var(--space-4); display: grid; gap: var(--space-3); justify-items: start; padding-top: var(--space-4); }
-.globe { cursor: grab; }
-.globe canvas { display: block; }
-.story h2 { margin: var(--space-2) 0 var(--space-1); font-size: var(--fs-xl); font-weight: var(--fw-bold); }
-.story p { margin: 0; font-size: var(--fs-base); line-height: var(--lh-normal); color: var(--text-2); }
-.story .clock { font-size: var(--fs-clock-compact); font-weight: var(--fw-bold); line-height: var(--lh-none); font-variant-numeric: tabular-nums; letter-spacing: var(--tracking-display); color: var(--text); }
-.story .clock span { font-size: var(--fs-xl); color: var(--text-2); font-weight: var(--fw-semibold); }
-.story .epochNow { margin-top: var(--space-1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--accent-text); }
-.story .count { margin-top: var(--space-2); font-size: var(--fs-sm); color: var(--text-3); }
-.legend { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); display: grid; gap: var(--space-1); }
-.legend li { display: flex; align-items: center; gap: var(--space-1-5); }
-.sw { width: 12px; height: 12px; border-radius: var(--radius-xs); flex: none; }
-
-/* ---------- controls, always at the bottom of the window ---------- */
-.controls {
-  position: sticky; bottom: 0; z-index: var(--z-footer); display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
-  padding: var(--space-2-5) var(--space-4); background: var(--surface); border-top: var(--border-thin) solid var(--line);
-}
-.play { width: 44px; height: 44px; flex: none; border-radius: var(--radius-full); border: 0; cursor: pointer; background: var(--cursor); color: var(--bg); }
-.play svg { display: block; margin: auto; fill: currentColor; }
-.play:hover { filter: brightness(1.08); }
-.hint { margin: 0; flex: 1 1 160px; font-size: var(--fs-sm); color: var(--text-2); }
-.chapters { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.chapters button { font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--text-2); background: var(--surface-2); border: var(--border-thin) solid var(--line); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); cursor: pointer; }
-.chapters button:hover { border-color: var(--cursor); }
-.chapters button[aria-current] { color: var(--text); border-color: var(--cursor); font-weight: var(--fw-semibold); }
-
-/* ---------- narrow screens: the column takes the width, a small card with the globe floats in the corner ---------- */
-@media (max-width: 860px) {
-  .layout { grid-template-columns: minmax(0, 1fr); padding: 0 var(--space-2); }
-  .aside { position: fixed; right: var(--space-2); top: var(--space-2); z-index: var(--z-popover); }
-  .sticky { position: static; padding: var(--space-2); gap: var(--space-1); background: var(--veil); border: var(--border-thin) solid var(--line); border-radius: var(--radius-lg); width: 152px; justify-items: center; text-align: center; }
-  .story .clock { font-size: var(--fs-2xl); }
-  .story .clock span { font-size: var(--fs-sm); }
-  .story h2 { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
-  .story .epochNow { font-size: var(--fs-2xs); }
-  .story .count, .legend { display: none; }
-  .hint { display: none; }
-  .nowFam { font-size: var(--fs-2xs); margin-left: 1px; }
-  .chapters { flex-wrap: nowrap; overflow-x: auto; flex: 1 1 0; min-width: 0; }
+@media (max-width: 700px) {
+  .globeKey { left: var(--space-3); right: var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--fs-xs); }
+  .keyTitle { display: none; } /* on a phone: one line of dots, the title would not fit */
+  .when { left: var(--space-3); }
+  .clock { font-size: var(--fs-2xl); }
+  .card { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 75%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .cardSil { height: 64px; }
 }

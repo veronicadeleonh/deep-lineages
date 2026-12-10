@@ -1,32 +1,28 @@
-/* PROTOTYPE (branch proto/deep-time-scroll): time as depth, read as a column of rock. The page is the column: one
-   band per epoch, 252 Ma at the top and the asteroid at the bottom, so scrolling down moves forward in time.
-   Each family is a vertical thread through the bands it lived in, thicker where its fossils are many. A line marks
-   "now"; a small globe beside it shows the continents and the fossils of that moment.
+/* PROTOTYPE (branch proto/deep-time-scroll): the cover. The Earth in the middle of the screen, a timeline along the
+   bottom that marks where the fossil record is, and the dinosaurs of each moment above it. Moving through time
+   redraws the continents and lights up that moment's fossils; clicking a dinosaur opens its card, where you can
+   browse to the others of that moment or go into the app to explore it in depth.
    Lazy-loaded at /#deep-time, so three.js never weighs on the main app. */
-import { area, curveBasis } from "d3";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { area, curveMonotoneX, max, scaleSqrt } from "d3";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import Globe, { type GlobeMethods } from "react-globe.gl";
 import { MeshBasicMaterial } from "three";
-import { DIET, GROUPS, TIME, dietOf, groupOf } from "../constants";
-import { loadData, loadSnapshot, type Snapshot } from "../data";
-import { fMa, famRecord } from "../format";
-import { durationOf, reducedMotion, useLatest, useWidth } from "../hooks";
-import { CHAPTERS, chapterAt } from "../story";
-import type { AppData, Family } from "../types";
+import { TIME, dietOf } from "../constants";
+import { loadData, loadSnapshot, silhouetteUrl, type Snapshot } from "../data";
+import { fMa, fNum } from "../format";
+import { durationOf, reducedMotion, useSize } from "../hooks";
+import type { AppData, Family, Genus } from "../types";
 import s from "./DeepTime.module.css";
 
-const NOW = 0.4;          // where "now" sits, as a share of the window's height
-const BIN = 2;            // Myr per step of a thread's thickness
 const FOSSIL_WINDOW = 5;
-const MYR_PER_SEC = 6;
-const PAUSE_MS = 4200;
+const PX = 24;              // timeline pixels per million years: the whole Mesozoic is ~4,500px wide, scrolled sideways
+const REC_H = 84;           // the fossil record's height
+const BAND_H = 30;          // the periods' band, under it
+const TRACK_H = REC_H + BAND_H + 18; // and the Ma ticks under that
 
-type Shape = (x: number, maxW: number, y: (ma: number) => number) => string;
-const maxBinOf = (lanes: { bins: { n: number }[] }[]) => Math.max(1, ...lanes.flatMap((l) => l.bins.map((b) => b.n)));
 const periodToken = (name: string) => (name.includes("Triassic") ? "tri" : name.includes("Jurassic") ? "jur" : "cre");
-const shade = (name: string) => (name.startsWith("Early") ? 1 : name.startsWith("Middle") ? 2 : 3);
 
-/** A CSS token resolved to rgb(), for three.js. */
+/** A CSS token resolved to rgb(), for three.js (read on <body>, outside the dark page: the light map colors). */
 function tokenColor(name: string) {
   const el = document.createElement("span");
   el.style.color = `var(${name})`;
@@ -36,244 +32,250 @@ function tokenColor(name: string) {
   return c;
 }
 
+/** A genus with what the cover needs: its family, and a silhouette (its own, or the family's shown fainter). */
+interface Dino { g: Genus; f: Family; svg: string | null; own: boolean }
+
 export function DeepTime() {
   const [data, setData] = useState<AppData | null>(null);
   useEffect(() => { loadData().then(setData); }, []);
-  return data ? <Column data={data} /> : <p className={s.loading}>Loading the layers…</p>;
+  // the dark page reaches the window's edges; the app's light body comes back on leaving
+  useEffect(() => {
+    document.body.style.background = "var(--stage-dark)";
+    return () => { document.body.style.background = ""; };
+  }, []);
+  return data ? <Cover data={data} /> : <p className={s.loading}>Loading the Earth…</p>;
 }
 
-function Column({ data }: { data: AppData }) {
-  const col = useRef<HTMLDivElement>(null);
-  const W = useWidth(col, 900);
-  const narrow = W < 560;
-  const PX = narrow ? 22 : 30;                    // pixels per million years
-  // room above 252 Ma: for the first families' names, and so the page opens with 252 on the "now" line
-  const TOP = Math.max(150, innerHeight * NOW);
-  const y = (ma: number) => TOP + (TIME[0] - ma) * PX;
-  const H = y(TIME[1]);
-  const gutter = narrow ? 44 : 96;
-  // below 860px the globe and story shrink to a small card in the corner (see the CSS)
-  const compact = innerWidth <= 860;
-
-  /* ---------- time comes from the scroll: the moment under the "now" line ---------- */
+function Cover({ data }: { data: AppData }) {
   const [t, setT] = useState<number>(TIME[0]);
-  const top = useRef(0);
-  useLayoutEffect(() => {
-    const read = () => {
-      const el = col.current;
-      if (!el) return;
-      top.current = el.getBoundingClientRect().top + scrollY;
-      const at = scrollY + innerHeight * NOW - top.current;
-      setT(Math.min(TIME[0], Math.max(TIME[1], TIME[0] - (at - TOP) / PX)));
-    };
-    read();
-    addEventListener("scroll", read, { passive: true });
-    addEventListener("resize", read);
-    return () => { removeEventListener("scroll", read); removeEventListener("resize", read); };
-  }, [PX, TOP]);
-  /** The scroll position that puts a moment on the "now" line. */
-  const scrollFor = (ma: number) => top.current + y(ma) - innerHeight * NOW;
-  const go = (ma: number) => scrollTo({ top: scrollFor(ma), behavior: reducedMotion() ? "auto" : "smooth" });
+  const [picked, setPicked] = useState<Dino | null>(null);
 
-  /* ---------- the families: three groups of columns, each thread thicker where its fossils are many ---------- */
-  const lanes = useMemo(() => {
-    const out: { f: Family; g: number; bins: { ma: number; n: number }[]; shape: Shape | null }[] = [];
-    GROUPS.forEach((g, gi) => {
-      data.families.filter((f) => groupOf(f)?.key === g.key)
-        .sort((a, b) => b.range_ma[0] - a.range_ma[0] || b.range_ma[1] - a.range_ma[1])
-        .forEach((f) => {
-          const n = new Map<number, number>();
-          for (const fo of data.fossils) if (fo.family === f.family) {
-            const b = Math.floor(fo.mid / BIN) * BIN;
-            n.set(b, (n.get(b) ?? 0) + 1);
-          }
-          out.push({ f, g: gi, bins: [...n].map(([ma, n]) => ({ ma, n })), shape: null });
-        });
-    });
-    // each thread's outline: from its first to its last fossil, as wide as the fossils in each 2 Myr (thin where none)
-    const mb = maxBinOf(out);
-    for (const l of out) {
-      if (!l.bins.length) continue;
-      const n = new Map(l.bins.map((b) => [b.ma, b.n]));
-      const hi = Math.max(...l.bins.map((b) => b.ma)), lo = Math.min(...l.bins.map((b) => b.ma));
-      const steps: { ma: number; n: number }[] = [{ ma: hi + BIN, n: 0 }];
-      for (let m = hi; m >= lo; m -= BIN) steps.push({ ma: m + BIN / 2, n: n.get(m) ?? 0 });
-      steps.push({ ma: lo, n: 0 });
-      l.shape = (x, maxW, yOf) => {
-        const w = (k: number) => (k ? 3 + (maxW - 3) * Math.sqrt(k / mb) : 1.5) / 2;
-        return area<{ ma: number; n: number }>().curve(curveBasis)
-          .y((d) => yOf(d.ma)).x0((d) => x - w(d.n)).x1((d) => x + w(d.n))(steps) ?? "";
-      };
-    }
-    return out;
-  }, [data]);
-  const GAP = narrow ? 8 : 20;
-  const laneW = Math.max(9, (W - gutter - GAP * (GROUPS.length - 1)) / lanes.length);
-  const xOf = (i: number) => gutter + i * laneW + lanes[i].g * GAP + laneW / 2;
-  const groupSpan = GROUPS.map((_, gi) => {
-    const idx = lanes.map((l, i) => (l.g === gi ? i : -1)).filter((i) => i >= 0);
-    return { x0: xOf(idx[0]) - laneW / 2, x1: xOf(idx[idx.length - 1]) + laneW / 2 };
-  });
+  /* every genus, with its family */
+  const dinos = useMemo<Dino[]>(() => data.families.flatMap((f) =>
+    (data.genera[f.family]?.genera ?? []).map((g) => ({
+      g, f, svg: g.phylopic?.svg ?? f.phylopic?.svg ?? null, own: !!g.phylopic?.svg,
+    }))), [data]);
+  /* who is around now: the genera whose record spans this moment, the best known first */
+  const tKey = Math.round(t * 2) / 2;
+  const around = useMemo(() => dinos.filter(({ g }) => g.range_ma[0] >= tKey && g.range_ma[1] <= tKey)
+    .sort((a, b) => b.g.n - a.g.n), [dinos, tKey]);
 
-  const alive = (f: Family) => f.range_ma[0] >= t && f.range_ma[1] <= t;
-  const nAlive = lanes.filter((l) => alive(l.f)).length;
-  const chapter = chapterAt(t);
-  const epoch = data.periods.find((p) => p.start >= t && p.end <= t)?.name ?? "";
-  const end = t <= TIME[1] + 0.5;
-  const ma = fMa(Math.round(t));
-  const ticks = Array.from({ length: 19 }, (_, i) => 250 - i * 10).filter((m) => m >= TIME[1]);
-
-  /* ---------- playback: scrolls the page, 6 Myr a second, a pause at each chapter ---------- */
-  const [playing, setPlaying] = useState(false);
-  const latest = useLatest({ t });
-  const hold = useRef(0);
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0, last = performance.now(), pos = latest.current.t;
-    const step = (now: number) => {
-      const dt = Math.min(100, now - last);
-      last = now;
-      if (now >= hold.current) {
-        let next = pos - (dt / 1000) * MYR_PER_SEC;
-        const ch = CHAPTERS.find((c) => c.t < pos - 1e-6 && c.t >= next);
-        if (ch) { next = ch.t; hold.current = now + PAUSE_MS; }
-        if (next <= TIME[1]) { next = TIME[1]; setPlaying(false); }
-        pos = next;
-        scrollTo({ top: scrollFor(next), behavior: "auto" });
-      }
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    // any scroll by hand (wheel, touch, keys) stops it
-    const stop = () => setPlaying(false);
-    addEventListener("wheel", stop, { passive: true });
-    addEventListener("touchmove", stop, { passive: true });
-    return () => { cancelAnimationFrame(raf); removeEventListener("wheel", stop); removeEventListener("touchmove", stop); };
-  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
-  const play = () => {
-    if (!playing && end) scrollTo({ top: scrollFor(TIME[0]) });
-    hold.current = 0;
-    setPlaying(!playing);
+  /* ---------- the card: open one, browse to the next or previous of this moment, close ---------- */
+  const open = (d: Dino) => setPicked(d);
+  const idx = picked ? around.findIndex((d) => d.g.genus === picked.g.genus) : -1;
+  const browse = (step: number) => {
+    if (!around.length) return;
+    const i = idx < 0 ? 0 : (idx + step + around.length) % around.length;
+    setPicked(around[i]);
   };
 
-  const label = `A column of rock from 252 million years ago (top) to the asteroid 66 million years ago (bottom), `
-    + `one band per epoch. ${lanes.length} dinosaur families are vertical threads through the epochs they lived in, `
-    + `thicker where more fossils were found. Now at ${ma} million years ago (${epoch}): ${nAlive} families alive.`;
+  const ma = fMa(Math.round(t));
+  const epoch = data.periods.find((p) => p.start >= t && p.end <= t)?.name ?? "";
+  const stage = useRef<HTMLElement>(null);
+  const [SW, SH] = useSize(stage, [1200, 600]);
+  const globeSize = Math.max(200, Math.min(SW - 32, SH - 16));
 
   return (
     <div className={s.page}>
       <header className={s.head}>
-        <a className={s.back} href="#">← Back to the app</a>
-        <h1 className={s.title}>Deep Lineages <span>· deep time prototype</span></h1>
+        <h1 className={s.title}>Deep Lineages</h1>
+        <a className={s.back} href="/">Open the app →</a>
       </header>
 
-      <div className={s.layout}>
-        <div className={s.column} ref={col} style={{ height: H }}>
-          {/* lineage names over their columns, staying at the top of the window */}
-          <div className={s.groups} aria-hidden="true">
-            {GROUPS.map((g, gi) => (
-              <span key={g.key} style={{ left: groupSpan[gi].x0, width: groupSpan[gi].x1 - groupSpan[gi].x0 }}>
-                {narrow ? g.label.slice(0, 5) + "." : g.label}
-              </span>
-            ))}
-          </div>
-          {/* the bands: one per epoch, its name staying in view while you are inside it */}
-          {data.periods.map((p) => (
-            <div key={p.name} className={`${s.band} ${s[periodToken(p.name)]} ${s[`shade${shade(p.name)}`]}`}
-              style={{ top: y(p.start), height: (p.start - p.end) * PX }}>
-              <span className={s.bandName}>{narrow ? p.name.replace(/ (Triassic|Jurassic|Cretaceous)/, (m) => ` ${m.trim().slice(0, 3)}.`) : p.name}</span>
-            </div>
-          ))}
-          <div className={s.kpg} style={{ top: H }}><span>66 Ma · the asteroid</span></div>
+      <main className={s.stage} ref={stage}>
+        <Stars />
+        <CoverGlobe data={data} t={t} size={globeSize} picked={picked} dinos={dinos} onOpen={open} />
 
-          <svg className={s.svg} width={W} height={H} role="img" aria-label={label}>
-            {/* Ma ticks in the gutter */}
-            {ticks.map((m) => (
-              <g key={m} className={s.tick}>
-                <line x1={gutter - 8} x2={gutter - 2} y1={y(m)} y2={y(m)} />
-                <text x={gutter - 10} y={y(m)} dy=".32em" textAnchor="end">{m}</text>
-              </g>
-            ))}
-            {/* chapter marks */}
-            {CHAPTERS.map((c) => (
-              <line key={c.t} className={s.chapterMark} x1={gutter} x2={W} y1={y(c.t)} y2={y(c.t)} />
-            ))}
-            {/* the threads */}
-            {lanes.map((l, i) => {
-              const x = xOf(i), d = dietOf(l.f), on = alive(l.f);
-              const [a, b] = l.f.range_ma, all = famRecord(l.f);
-              const maxW = Math.min(laneW - 2, narrow ? 10 : 22);
-              return (
-                <g key={l.f.family} className={on ? s.alive : s.thread} style={{ color: d.color }}>
-                  <title>{`${l.f.family} · ${d.label} · ${fMa(a)}–${fMa(b)} Ma`}</title>
-                  {/* the full record, faint */}
-                  <line x1={x} x2={x} y1={y(all[0])} y2={y(all[1])} className={s.faint} />
-                  {/* the main range */}
-                  <line x1={x} x2={x} y1={y(a)} y2={y(b)} className={s.core} />
-                  {/* thickness: fossils per 2 Myr, as one smooth shape */}
-                  {l.shape && <path d={l.shape(x, maxW, y)} style={{ fill: d.fill, stroke: d.color }} className={s.bin} />}
-                  <text className={s.famName} transform={`translate(${x + 3.5}, ${y(all[0]) - 6}) rotate(-90)`}>{l.f.family}</text>
-                </g>
-              );
-            })}
-          </svg>
-
-          {/* now: stays at the same height of the window while the column scrolls under it */}
-          <div className={s.nowTrack} style={{ top: TOP, height: H - TOP }}>
-            <div className={s.now} style={{ top: `${NOW * 100}vh` }}>
-              <span className={s.nowLabel}>{ma} Ma</span>
-              {/* the families alive now, named right under the line */}
-              {lanes.map((l, i) => alive(l.f) && (
-                <span key={l.f.family} className={s.nowFam} style={{ left: xOf(i) }} aria-hidden="true">{l.f.family}</span>
-              ))}
-            </div>
-          </div>
+        <div className={s.when} aria-live="polite">
+          <p className={s.clock}>{ma} <span>million years ago</span></p>
+          <p className={s.epochNow}>{epoch}</p>
+          <p className={s.count}>{around.length} dinosaurs on record at this moment</p>
         </div>
 
-        <aside className={s.aside}>
-          <div className={s.sticky}>
-            <MiniGlobe data={data} t={t} size={compact ? 120 : 300} />
-            <div className={s.story} aria-live="polite">
-              <p className={s.clock}>{ma} <span>Ma</span></p>
-              <p className={s.epochNow}>{epoch}</p>
-              <h2>{end ? "The asteroid" : chapter.title}</h2>
-              {!compact && <p>{end ? "A thin layer of iridium-rich clay closes the column: none of these threads go on above it (only the birds, not shown here)." : chapter.text}</p>}
-              <p className={s.count}>{nAlive} of {lanes.length} families alive</p>
-            </div>
-            <ul className={s.legend} aria-label="Thread colors: diet">
-              {(["herbivore", "carnivore", "none"] as const).map((k) => (
-                <li key={k}><span className={`${s.sw} swatch-${DIET[k].key}`} />{k === "none" ? "Omnivore / no data" : DIET[k].label}</li>
+        {picked && (
+          <Card d={picked} n={around.length} i={idx} onBrowse={browse} onClose={() => setPicked(null)} />
+        )}
+      </main>
+
+      {/* the dinosaurs of this moment: pick one */}
+      <section className={s.who} aria-label={`Dinosaurs ${ma} million years ago`}>
+        {around.length === 0
+          ? <p className={s.none}>No dinosaur fossils from this moment yet. Move along the timeline.</p>
+          : (
+            <ul className={s.row}>
+              {around.map((d) => (
+                <li key={d.g.genus}>
+                  <button type="button" className={s.dino} aria-pressed={picked?.g.genus === d.g.genus} onClick={() => open(d)}>
+                    <Sil d={d} className={s.dinoSil} />
+                    <span>{d.g.genus}</span>
+                  </button>
+                </li>
               ))}
             </ul>
-          </div>
-        </aside>
-      </div>
+          )}
+      </section>
 
-      <div className={s.controls}>
-        <button type="button" className={s.play} onClick={play} aria-label={playing ? "Pause" : "Play"}>
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-            {playing ? <path d="M4 3h3.5v12H4zM10.5 3H14v12h-3.5z" /> : <path d="M5 2.5v13l11-6.5z" />}
-          </svg>
-        </button>
-        <p className={s.hint}>Scroll down to move forward in time</p>
-        <nav aria-label="Chapters" className={s.chapters}>
-          {CHAPTERS.map((c) => (
-            <button key={c.t} type="button" aria-current={c === chapter ? "step" : undefined}
-              onClick={() => { setPlaying(false); go(c.t); }} title={c.title}>
-              {fMa(c.t)}
-            </button>
-          ))}
-        </nav>
-      </div>
+      <Track data={data} t={t} onChange={setT} epoch={epoch} />
     </div>
   );
 }
 
-/* ---------- the small globe: continents of the moment, its fossils as dots ---------- */
-function MiniGlobe({ data, t, size }: { data: AppData; t: number; size: number }) {
+/* ---------- the timeline: a strip wider than the screen, scrolled sideways under a fixed "now" line in the middle.
+   Above, where the fossil record is (fossils per million years); below, the periods and a tick every 10 Myr. ---------- */
+function Track({ data, t, onChange, epoch }: { data: AppData; t: number; onChange: (t: number) => void; epoch: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [VW] = useSize(box, [1200, TRACK_H]);
+  const pad = VW / 2;                                   // so 252 and 66 can both reach the middle
+  const W = (TIME[0] - TIME[1]) * PX;
+  const x = (ma: number) => pad + (TIME[0] - ma) * PX;
+  // fossils per million years
+  const counts = useMemo(() => {
+    const n = new Map<number, number>();
+    for (const fo of data.fossils) { const m = Math.round(fo.mid); n.set(m, (n.get(m) ?? 0) + 1); }
+    return Array.from({ length: TIME[0] - TIME[1] + 1 }, (_, i) => ({ ma: TIME[0] - i, n: n.get(TIME[0] - i) ?? 0 }));
+  }, [data.fossils]);
+  // square root: the few richest beds (Hell Creek, Morrison) would flatten everything else
+  const yv = scaleSqrt().domain([0, max(counts, (c) => c.n) ?? 1]).range([REC_H, 8]);
+  const path = area<{ ma: number; n: number }>().x((c) => x(c.ma)).y0(REC_H).y1((c) => yv(c.n)).curve(curveMonotoneX)(counts) ?? "";
+  const ticks = Array.from({ length: 19 }, (_, i) => 250 - i * 10).filter((m) => m >= TIME[1]);
+
+  /* the time is where the scroll is */
+  const onScroll = () => { const el = box.current; if (el) onChange(Math.max(TIME[1], Math.min(TIME[0], TIME[0] - el.scrollLeft / PX))); };
+  const go = (ma: number) => { const el = box.current; if (el) el.scrollLeft = (TIME[0] - Math.max(TIME[1], Math.min(TIME[0], ma))) * PX; };
+  // a vertical wheel (most mice) scrolls the strip sideways too
+  useEffect(() => {
+    const el = box.current!;
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+  // dragging with the mouse scrolls it as a finger would
+  const drag = useRef<{ x: number; left: number } | null>(null);
+  // the keyboard: it is a slider (arrows 1 Myr, Page Up/Down 10, Home/End the ends)
+  const onKey = (e: KeyboardEvent) => {
+    const step = { ArrowRight: -1, ArrowUp: -1, ArrowLeft: 1, ArrowDown: 1, PageDown: -10, PageUp: 10 }[e.key];
+    if (step) { e.preventDefault(); go(Math.round(t) + step); }
+    if (e.key === "Home") { e.preventDefault(); go(TIME[0]); }
+    if (e.key === "End") { e.preventDefault(); go(TIME[1]); }
+  };
+
+  return (
+    <div className={s.trackWrap}>
+      <div
+        ref={box} className={s.track} onScroll={onScroll} onKeyDown={onKey} tabIndex={0}
+        role="slider" aria-label="Time" aria-orientation="horizontal"
+        aria-valuemin={-TIME[0]} aria-valuemax={-TIME[1]} aria-valuenow={-Math.round(t)}
+        aria-valuetext={`${fMa(Math.round(t))} million years ago, ${epoch}`}
+        onPointerDown={(e) => { if (e.pointerType === "mouse") { drag.current = { x: e.clientX, left: box.current!.scrollLeft }; e.currentTarget.setPointerCapture(e.pointerId); } }}
+        onPointerMove={(e) => { if (drag.current) box.current!.scrollLeft = drag.current.left - (e.clientX - drag.current.x); }}
+        onPointerUp={() => { drag.current = null; }}
+      >
+        <svg width={W + 2 * pad} height={TRACK_H} aria-hidden="true">
+          {data.periods.map((p) => (
+            <g key={p.name}>
+              <rect x={x(p.start)} y={0} width={x(p.end) - x(p.start)} height={REC_H + BAND_H} className={`${s.periodBg} ${s[periodToken(p.name)]}`} />
+              <rect x={x(p.start)} y={REC_H} width={x(p.end) - x(p.start) - 1} height={BAND_H} className={`${s.period} ${s[periodToken(p.name)]}`} />
+              <text x={x(p.start) + 8} y={REC_H + BAND_H / 2} dy=".35em" className={s.periodName}>{p.name}</text>
+            </g>
+          ))}
+          <path d={path} className={s.record} />
+          {ticks.map((m) => (
+            <g key={m} className={s.tick}>
+              <line x1={x(m)} x2={x(m)} y1={REC_H + BAND_H} y2={REC_H + BAND_H + 5} />
+              <text x={x(m)} y={TRACK_H - 2} textAnchor="middle">{m}</text>
+            </g>
+          ))}
+          {/* the ends: the asteroid closes the record */}
+          <line x1={x(TIME[1])} x2={x(TIME[1])} y1={0} y2={REC_H + BAND_H} className={s.kpg} />
+          <text x={x(TIME[1]) + 8} y={16} className={s.edge}>The asteroid</text>
+        </svg>
+      </div>
+      {/* now: fixed in the middle while the strip scrolls under it */}
+      <div className={s.now} aria-hidden="true"><span>{fMa(Math.round(t))} Ma</span></div>
+      <p className={s.trackHint} aria-hidden="true">← Scroll the timeline to travel in time →</p>
+    </div>
+  );
+}
+
+/* ---------- the card of one dinosaur ---------- */
+function Card({ d, n, i, onBrowse, onClose }: { d: Dino; n: number; i: number; onBrowse: (step: number) => void; onClose: () => void }) {
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { head.current?.focus(); }, [d]);
+  const diet = dietOf(d.f);
+  const [a, b] = d.g.range_ma;
+  const where = Object.entries(d.g.continents).sort((p, q) => q[1] - p[1]).map(([c]) => c).join(", ");
+  const extract = d.g.wikipedia?.extract;
+  const href = `/field-guide/${encodeURIComponent(d.f.family.replace(/ /g, "_"))}/${encodeURIComponent(d.g.genus.replace(/ /g, "_"))}?t=${Math.round(((a + b) / 2) * 10) / 10}`;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") onClose();
+    if (e.key === "ArrowRight") onBrowse(1);
+    if (e.key === "ArrowLeft") onBrowse(-1);
+  };
+  return (
+    <article className={s.card} aria-labelledby="dino-name" onKeyDown={onKey}>
+      <button type="button" className={s.close} onClick={onClose} aria-label="Close">×</button>
+      <Sil d={d} className={s.cardSil} />
+      <h2 id="dino-name" ref={head} tabIndex={-1}>{d.g.genus}</h2>
+      <p className={s.meta}>
+        <span className={`swatch swatch-${diet.key}`} aria-hidden="true" /> {diet.label} · {d.f.family}
+      </p>
+      <dl className={s.facts}>
+        <div><dt>Lived</dt><dd>{fMa(a)}–{fMa(b)} million years ago</dd></div>
+        <div><dt>Fossils</dt><dd>{fNum(d.g.n)}{where && ` · ${where}`}</dd></div>
+      </dl>
+      {extract && <p className={s.extract}>{extract}</p>}
+      {!d.own && <p className={s.silNote}>Silhouette of its family: there is none of {d.g.genus} itself.</p>}
+      <a className={s.deeper} href={href}>Explore {d.g.genus} in depth →</a>
+      {n > 1 && (
+        <nav className={s.browse} aria-label="Other dinosaurs of this moment">
+          <button type="button" onClick={() => onBrowse(-1)}>‹ Previous</button>
+          <span>{i >= 0 ? `${i + 1} of ${n}` : `${n} at this moment`}</span>
+          <button type="button" onClick={() => onBrowse(1)}>Next ›</button>
+        </nav>
+      )}
+    </article>
+  );
+}
+
+/** A genus's silhouette (its family's, fainter, when it has none of its own). Decorative: the name is next to it. */
+function Sil({ d, className }: { d: Dino; className: string }) {
+  return (
+    <span aria-hidden="true" className={`${className} ${d.own ? "" : s.faint}`}
+      style={d.svg ? { ["--src" as string]: `url("${silhouetteUrl(d.svg)}")` } : undefined} />
+  );
+}
+
+/** A sky of small white dots behind the globe: drawn once, scattered by a fixed seed so they never jump. */
+function Stars() {
+  const stars = useMemo(() => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    return Array.from({ length: 160 }, () => ({ x: rnd() * 100, y: rnd() * 100, r: 0.4 + rnd() ** 3 * 1.2, o: 0.25 + rnd() * 0.55 }));
+  }, []);
+  return (
+    <svg className={s.stars} aria-hidden="true">
+      {stars.map((st, i) => <circle key={i} cx={`${st.x}%`} cy={`${st.y}%`} r={st.r} opacity={st.o} />)}
+    </svg>
+  );
+}
+
+/* ---------- the globe: continents of the moment, its fossils as dots, the chosen dinosaur's in amber ---------- */
+function CoverGlobe({ data, t, size, picked, dinos, onOpen }: { data: AppData; t: number; size: number; picked: Dino | null; dinos: Dino[]; onOpen: (d: Dino) => void }) {
+  const dinoOf = useMemo(() => new Map(dinos.map((d) => [d.g.genus, d])), [dinos]);
+  // every genus with fossils, mapped to its family (some genera have fossils but are not in the family lists)
+  const famOfGenus = useMemo(() => {
+    const byName = new Map(data.families.map((f) => [f.family, f]));
+    const m = new Map<string, Family>();
+    for (const fo of data.fossils) { const f = fo.family ? byName.get(fo.family) : undefined; if (f && !m.has(fo.genus)) m.set(fo.genus, f); }
+    return m;
+  }, [data]);
   const globe = useRef<GlobeMethods | undefined>(undefined);
   const colors = useMemo(() => ({
-    ocean: tokenColor("--ocean"), land: tokenColor("--land"), surface: tokenColor("--surface"),
+    ocean: tokenColor("--ocean"), land: tokenColor("--land"), pick: tokenColor("--amber-300"), edge: tokenColor("--stage-dark"),
     herb: tokenColor("--diet-herb"), carn: tokenColor("--diet-carn"), other: tokenColor("--diet-other"),
   }), []);
   const oceanMat = useMemo(() => new MeshBasicMaterial({ color: colors.ocean }), [colors.ocean]);
@@ -281,58 +283,168 @@ function MiniGlobe({ data, t, size }: { data: AppData; t: number; size: number }
   const tKey = Math.round(t);
   const snapT = data.nearestSnap(tKey);
   const [snaps, setSnaps] = useState<Record<number, Snapshot>>({});
+  const need = (x: number) => { if (!snaps[x]) loadSnapshot(x, data.paleo).then((sn) => setSnaps((p) => (p[x] ? p : { ...p, [x]: sn }))); };
   useEffect(() => {
-    const want = new Set([snapT, data.nearestSnap(tKey - FOSSIL_WINDOW), data.nearestSnap(tKey + FOSSIL_WINDOW)]);
-    for (const x of want) if (!snaps[x]) loadSnapshot(x, data.paleo).then((sn) => setSnaps((p) => (p[x] ? p : { ...p, [x]: sn })));
-  }, [snapT, tKey, data, snaps]);
+    for (const x of new Set([snapT, data.nearestSnap(tKey - FOSSIL_WINDOW), data.nearestSnap(tKey + FOSSIL_WINDOW)])) need(x);
+    // the next and previous continents, loaded ahead, so the swap at each 10-million-year step has no gap
+    for (const x of [data.nearestSnap(tKey - 10), data.nearestSnap(tKey + 10)]) loadSnapshot(x, data.paleo);
+  }, [snapT, tKey, data, snaps]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the chosen dinosaur's fossils sit on their own snapshots
+  useEffect(() => {
+    if (picked) for (const x of new Set(data.fossils.filter((fo) => fo.genus === picked.g.genus).map((fo) => fo.snap))) need(x);
+  }, [picked, data, snaps]); // eslint-disable-line react-hooks/exhaustive-deps
   const [land, setLand] = useState<object[]>([]);
   useEffect(() => { const c = snaps[snapT]?.coast; if (c) setLand(c.features); }, [snaps, snapT]);
 
   const famOf = useMemo(() => new Map(data.families.map((f) => [f.family, f])), [data.families]);
-  const dots = useMemo(() => {
-    const out: { lat: number; lng: number; c: string }[] = [];
-    for (const fo of data.fossils) {
-      if (Math.abs(fo.mid - tKey) >= FOSSIL_WINDOW) continue;
-      const xy = snaps[fo.snap]?.locs?.[fo.loc] ?? fo.pbdb;
-      if (!xy) continue;
-      const f = fo.family ? famOf.get(fo.family) : undefined;
-      out.push({ lng: xy[0], lat: xy[1], c: colors[f ? dietOf(f).key : "other"] });
+  /* fossils gathered into 2.5° cells (about 250 km): one dot per cell, so neighbouring sites don't melt into a stain.
+     Each dot is drawn twice: a dark disc a little bigger, then the color on top, which leaves a thin dark ring */
+  type Dot = { lat: number; lng: number; n: number; c: string; kind: "edge" | "fill" | "pickEdge" | "pick"; genera: [string, number][] };
+  const CELL = 2.5;
+  const dots = useMemo<Dot[]>(() => {
+    const cells = (keep: (fo: AppData["fossils"][number]) => boolean) => {
+      const at = new Map<string, { lat: number; lng: number; n: number; d: Record<string, number>; g: Map<string, number> }>();
+      for (const fo of data.fossils) {
+        if (!keep(fo)) continue;
+        const xy = snaps[fo.snap]?.locs?.[fo.loc] ?? fo.pbdb;
+        if (!xy) continue;
+        const f = fo.family ? famOf.get(fo.family) : undefined;
+        const k = f ? dietOf(f).key : "other", key = `${Math.round(xy[0] / CELL)}:${Math.round(xy[1] / CELL)}`;
+        const c = at.get(key) ?? { lng: 0, lat: 0, n: 0, d: {} as Record<string, number>, g: new Map<string, number>() };
+        c.lng += xy[0]; c.lat += xy[1]; c.n++; c.d[k] = (c.d[k] ?? 0) + 1; c.g.set(fo.genus, (c.g.get(fo.genus) ?? 0) + 1);
+        at.set(key, c);
+      }
+      return [...at.values()].map((c) => ({ ...c, lng: c.lng / c.n, lat: c.lat / c.n }));
+    };
+    const out: Dot[] = [];
+    for (const c of cells((fo) => Math.abs(fo.mid - tKey) < FOSSIL_WINDOW)) {
+      const genera = [...c.g].sort((a, b) => b[1] - a[1]);
+      const col = colors[Object.entries(c.d).sort((a, b) => b[1] - a[1])[0][0] as "herb" | "carn" | "other"];
+      out.push({ lat: c.lat, lng: c.lng, n: c.n, c: colors.edge, kind: "edge", genera }, { lat: c.lat, lng: c.lng, n: c.n, c: col, kind: "fill", genera });
+    }
+    // the chosen dinosaur, in amber: only its fossils from this moment, placed like all the others, so they drift with
+    // the continents (fossils from other times sit on other maps; out of its time, it has no dots)
+    if (picked) for (const c of cells((fo) => fo.genus === picked.g.genus && Math.abs(fo.mid - tKey) < FOSSIL_WINDOW)) {
+      const genera: [string, number][] = [[picked.g.genus, c.n]];
+      out.push({ lat: c.lat, lng: c.lng, n: c.n, c: colors.edge, kind: "pickEdge", genera }, { lat: c.lat, lng: c.lng, n: c.n, c: colors.pick, kind: "pick", genera });
     }
     return out;
-  }, [data.fossils, snaps, famOf, tKey, colors]);
+  }, [data.fossils, snaps, famOf, tKey, colors, picked]);
 
-  // turn toward this chapter's fossils, once per chapter (a jump when motion is reduced)
-  const chapter = chapterAt(t);
-  const turned = useRef<unknown>(null);
+  // choosing a dinosaur turns the globe toward its fossils (a jump when motion is reduced); time alone never moves the camera
   useEffect(() => {
-    if (turned.current === chapter || !globe.current || !dots.length) return;
-    const ev = chapter.events?.[0];
-    let x = 0, yy = 0, z = 0;
-    for (const d of dots) {
-      const la = (d.lat * Math.PI) / 180, lo = (d.lng * Math.PI) / 180;
-      x += Math.cos(la) * Math.cos(lo); yy += Math.cos(la) * Math.sin(lo); z += Math.sin(la);
+    if (!picked || !globe.current) return;
+    const mine = data.fossils.filter((fo) => fo.genus === picked.g.genus)
+      .map((fo) => snaps[fo.snap]?.locs?.[fo.loc] ?? fo.pbdb).filter(Boolean) as [number, number][];
+    if (!mine.length) return;
+    let x = 0, y = 0, z = 0;
+    for (const [lo, la] of mine) {
+      const a = (la * Math.PI) / 180, o = (lo * Math.PI) / 180;
+      x += Math.cos(a) * Math.cos(o); y += Math.cos(a) * Math.sin(o); z += Math.sin(a);
     }
-    const to = ev ? { lat: ev.lat, lng: ev.lon } : { lat: (Math.atan2(z, Math.hypot(x, yy)) * 180) / Math.PI, lng: (Math.atan2(yy, x) * 180) / Math.PI };
-    turned.current = chapter;
-    globe.current.pointOfView({ ...to, altitude: 2.4 }, reducedMotion() ? 0 : durationOf("--dur-long"));
-  }, [chapter, dots]);
+    globe.current.pointOfView({ lat: (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI, lng: (Math.atan2(y, x) * 180) / Math.PI },
+      reducedMotion() ? 0 : durationOf("--dur-long"));
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
   const onReady = () => {
     const c = globe.current?.controls() as { autoRotate: boolean; enableZoom: boolean } | undefined;
-    if (c) { c.autoRotate = false; c.enableZoom = false; } // the wheel scrolls the page, not the globe
+    if (c) { c.autoRotate = false; c.enableZoom = false; }
+    globe.current?.pointOfView({ lat: 15, lng: 10, altitude: 1.9 }, 0);
   };
+  const nFossils = dots.filter((d) => d.kind === "fill").reduce((a, d) => a + d.n, 0);
 
+  /* clicking a dot pins its list: the dinosaurs found there become buttons that open their card.
+     A place with a single dinosaur that has a card opens it straight away */
+  const wrap = useRef<HTMLDivElement>(null);
+  const [pin, setPin] = useState<{ x: number; y: number; n: number; genera: [string, number][] } | null>(null);
+  // our own hit test, on the screen position of each dot: sturdier than the library's click on such small targets
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const onClick = (e: ReactMouseEvent) => {
+    const g = globe.current, box = wrap.current?.getBoundingClientRect(), d0 = down.current;
+    if (!g || !box || (d0 && Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 4)) return; // a drag that turned the globe
+    if ((e.target as HTMLElement).closest(`.${s.pinned}`)) return;                            // inside the list itself
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    let best: Dot | null = null, bestD = 10;                                                   // within 10px of a dot
+    for (const d of dots) {
+      if (d.kind !== "fill" && d.kind !== "pick") continue;
+      const p = g.getScreenCoords(d.lat, d.lng, 0.012);
+      const dist = Math.hypot(p.x - x, p.y - y);
+      if (dist < bestD || (dist <= bestD + 2 && d.kind === "pick")) { best = d; bestD = dist; }
+    }
+    if (!best) { setPin(null); return; }
+    const only = best.genera.length === 1 ? dinoOf.get(best.genera[0][0]) : undefined;
+    if (only) { setPin(null); onOpen(only); return; }
+    setPin({ x, y, n: best.n, genera: best.genera });
+  };
+  useEffect(() => setPin(null), [tKey]); // moving in time: the pinned place may be gone
   return (
+    <>
+    <div className={s.globeWrap} ref={wrap} onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY }; }} onClick={onClick}>
     <div className={s.globe} style={{ width: size, height: size }} role="img"
-      aria-label={`The world ${fMa(tKey)} million years ago: continents in their position then and ${dots.length} fossils from around that time.`}>
+      aria-label={`The Earth ${fMa(tKey)} million years ago: continents in their position then and ${nFossils} fossils from around that time`
+        + (picked ? `; ${picked.g.genus}'s fossils in amber.` : ".")}>
       <Globe
         ref={globe} width={size} height={size}
-        backgroundColor="rgba(0,0,0,0)" globeMaterial={oceanMat} showAtmosphere={false} animateIn={false}
-        onGlobeReady={onReady}
-        polygonsData={land} polygonCapColor={() => colors.land} polygonSideColor={() => colors.land}
-        polygonStrokeColor={() => false} polygonAltitude={0.004} polygonCapCurvatureResolution={8} polygonsTransitionDuration={0}
-        pointsData={dots} pointLat="lat" pointLng="lng" pointColor={(d) => (d as { c: string }).c}
-        pointAltitude={0.012} pointRadius={size < 200 ? 1.1 : 0.7} pointsMerge pointsTransitionDuration={0}
+        backgroundColor="rgba(0,0,0,0)" globeMaterial={oceanMat} showAtmosphere atmosphereColor={colors.ocean} atmosphereAltitude={0.08}
+        animateIn={false} onGlobeReady={onReady}
+        polygonsData={land} polygonCapColor={() => colors.land} polygonSideColor={() => "rgba(0,0,0,0)"}
+        polygonStrokeColor={() => false} polygonAltitude={0.01} polygonCapCurvatureResolution={4} polygonsTransitionDuration={0}
+        /* fossils as flat dots lying on the ground, all one size: one dot per place with fossils (the chosen
+           dinosaur's a little bigger, on top). Labels with no text are three-globe's flat circles */
+        labelsData={dots} labelLat="lat" labelLng="lng" labelText={() => ""} labelSize={0}
+        labelDotRadius={(d) => ({ edge: 0.78, fill: 0.6, pickEdge: 0.98, pick: 0.8 })[(d as Dot).kind]}
+        labelColor={(d) => (d as Dot).c}
+        labelAltitude={(d) => ({ edge: 0.011, fill: 0.012, pickEdge: 0.013, pick: 0.014 })[(d as Dot).kind]}
+        labelResolution={3} labelsTransitionDuration={0}
+        onLabelHover={(d) => { if (wrap.current) wrap.current.style.cursor = d ? "pointer" : ""; }}
       />
+    </div>
+    {pin && (
+      <PinnedList pin={pin} dinoOf={dinoOf} famOfGenus={famOfGenus} max={size}
+        onOpen={(d) => { setPin(null); onOpen(d); }} onClose={() => setPin(null)} />
+    )}
+    </div>
+    {/* the key to the dots, in the very colors the globe uses */}
+    <ul className={s.globeKey} aria-label="Dots on the globe">
+      <li className={s.keyTitle}>Fossils from this moment (±{FOSSIL_WINDOW} million years)</li>
+      {([["herb", "Herbivores"], ["carn", "Carnivores"], ["other", "Omnivores / no data"]] as const).map(([k, label]) => (
+        <li key={k}><span className={s.keyDot} style={{ background: colors[k] }} />{label}</li>
+      ))}
+      {picked && <li><span className={`${s.keyDot} ${s.keyPick}`} style={{ background: colors.pick }} />{picked.g.genus}{!dots.some((d) => d.kind === "pick") && <span className={s.keyNote}> (no fossils at this moment)</span>}</li>}
+    </ul>
+    </>
+  );
+}
+
+/** The list of a clicked place: every dinosaur found there, those with a card as buttons that open it. */
+function PinnedList({ pin, dinoOf, famOfGenus, max, onOpen, onClose }: {
+  pin: { x: number; y: number; n: number; genera: [string, number][] }; dinoOf: Map<string, Dino>; famOfGenus: Map<string, Family>;
+  max: number; onOpen: (d: Dino) => void; onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.querySelector<HTMLElement>("button")?.focus(); }, [pin]);
+  const left = Math.min(pin.x + 12, max - 240), top = Math.min(pin.y + 12, max - 60);
+  return (
+    <div ref={box} className={s.pinned} style={{ left: Math.max(0, left), top }} role="dialog" aria-label={`${pin.n} fossils found here`}
+      onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+      <div className={s.pinHead}>
+        <p className={s.tipHead}>{pin.n} fossil{pin.n === 1 ? "" : "s"} here</p>
+        <button type="button" className={s.pinClose} onClick={onClose} aria-label="Close">×</button>
+      </div>
+      <ul className={s.pinList}>
+        {pin.genera.map(([g, k]) => {
+          const d = dinoOf.get(g), fam = famOfGenus.get(g);
+          const svg = d?.svg ?? fam?.phylopic?.svg ?? null, own = !!d?.own;
+          const sil = <span aria-hidden="true" className={svg ? `${s.tipSil} ${own ? "" : s.faint}` : s.tipSilNone}
+            style={svg ? { ["--src" as string]: `url("${silhouetteUrl(svg)}")` } : undefined} />;
+          const body = <>{sil}<span className={s.tipName}>{g}</span><span className={s.tipN}>{k}</span></>;
+          return (
+            <li key={g}>
+              {d ? <button type="button" className={s.pinRow} onClick={() => onOpen(d)}>{body}</button>
+                : <span className={`${s.pinRow} ${s.pinRowOff}`} title="Not one of the families in this app: no card">{body}</span>}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

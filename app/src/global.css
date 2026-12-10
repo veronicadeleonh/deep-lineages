@@ -16,6 +16,7 @@
   --gray-700: #4a5763;
   --gray-800: #434f5a;
   --gray-900: #18222b;
+  --amber-300: #f0bd5c;  /* the light amber: amber on dark backgrounds (text and lines) */
   --amber-600: #b57500;
   --amber-700: #966100;  /* the darker amber: for amber that carries text */
   --amber-800: #6e4600;  /* the darkest: amber text over the map (land and sea) */
@@ -36,6 +37,7 @@
   --bg: var(--gray-100);
   --surface: var(--gray-0);
   --surface-2: var(--gray-50);
+  --stage-dark: var(--gray-900); /* a dark background for a whole view (the deep time prototype) */
   --line: var(--gray-200);
   /* text */
   --text: var(--gray-900);
