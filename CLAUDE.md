@@ -25,12 +25,12 @@ Run the scripts in that order. API responses cache in `data/raw/api_cache/`; re-
 
 ## Stack
 
-React + TypeScript + Vite, D3 (scales, shapes, projections), CSS Modules. No backend: Vite serves `data/processed/` as the public folder, so app and pipeline share one copy of the data. Python + pandas for the pipeline. Sources: Paleobiology Database (main), PhyloPic, Wikipedia, PALEOMAP/GPlates, Natural Earth.
+React + TypeScript + Vite, D3 (scales, shapes, projections), CSS Modules, three.js via react-globe.gl for the cover's globe (lazy-loaded with the cover). No backend: Vite serves `data/processed/` as the public folder, so app and pipeline share one copy of the data. Python + pandas for the pipeline. Sources: Paleobiology Database (main), PhyloPic, Wikipedia, PALEOMAP/GPlates, Natural Earth.
 
 ## Structure
 
-- `app/src/components/` TimeMachine, Timeline, TreeView, FieldGuide, FamilyPanel, Welcome, Tokens/TokenLab…
-- `app/src/story.ts` the time machine's ten chapters
+- `app/src/components/` Cover, Timeline, TreeView, FieldGuide, FamilyPanel, About, Tokens/TokenLab…
+- `app/src/story.ts` the ten chapters of the old time machine (not used since the new cover; kept to reuse)
 - `data/raw/` untouched downloads · `data/processed/` app-ready JSON, paleomaps, silhouettes
 - `scripts/` pipeline · `notebooks/` exploration · `prototype/` first plain HTML + D3 version, keep as is
 
@@ -43,7 +43,7 @@ React + TypeScript + Vite, D3 (scales, shapes, projections), CSS Modules. No bac
 ## Design tokens and accessibility
 
 - Tokens: primitives + semantic roles with contrast per role, scales for type, weight, radius, shadow, border, spacing, z, motion and focus. The Tokens page and TokenLab show them live. Use the `design-tokens-system` skill.
-- Accessibility was done in the first build sprint (after a week of building) and stays a requirement: timeline rows and the family tree are keyboard trees, keys 1–4 switch views, skip link, one focus ring (`--focus-width`), diet colors safe for color blindness (APCA checked), reduced motion, reflow at 320px and 200% zoom.
+- Accessibility was done in the first build sprint (after a week of building) and stays a requirement: timeline rows and the family tree are keyboard trees, keys 1–4 switch views, skip link, one focus ring (`--focus-width`), diet colors safe for color blindness (APCA checked), reduced motion, reflow at 320px and 200% zoom. The cover's timeline is a keyboard slider.
 - Verónica runs Lighthouse, axe and WAVE herself. Explain each fix before making it (`wcag-audit-learning` skill).
 - After UI changes run functional QA plus a separate visual pass (`visual-consistency-qa` skill).
 
@@ -53,7 +53,8 @@ React + TypeScript + Vite, D3 (scales, shapes, projections), CSS Modules. No bac
 - TypeScript + CSS Modules, no Tailwind.
 - Horizontal timeline at the center, family tree drawn inside it; the vertical version was dropped. Paleomaps support the timeline.
 - One "followed" selection (moment, family or genus) travels across the four views: story, timeline, tree, map.
-- The time machine doesn't list a followed family with no fossils at that time.
+- The cover (the "Time machine" view) is a 3D globe on a dark theme (`.theme-dark`, only while it shows): continents of the moment, fossils within ±5 Myr as flat dots (click one to list what was found there), a wide timeline scrolled sideways under a fixed "now" line, marking where the fossil record is, and the genera of the moment, each opening a card. No welcome modal, no autoplay, no story chapters. The camera only moves when a dinosaur is chosen.
+- 3D prototypes tried on branches: `proto/globe-3d` (the time machine on a globe) and `proto/deep-time` (time as depth, strata in a cylinder: dropped, it didn't read as a timeline).
 - Where you are lives in the URL.
 - Goal: a didactic, playful app like Volcano Explorer and Tracing Origins, not a pretty Tableau-style dashboard.
 - Sizes (length/weight) left out until there's one scientific dataset with uncertainty.

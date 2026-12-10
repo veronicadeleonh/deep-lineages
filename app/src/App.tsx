@@ -1,17 +1,18 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { FamilyPanel } from "./components/FamilyPanel";
 import { TimelineCard } from "./components/Timeline";
 import { TreeCard } from "./components/TreeView";
 import { FieldGuide } from "./components/FieldGuide";
-import { TimeMachine } from "./components/TimeMachine";
 import { TooltipProvider } from "./components/Tooltip";
-import { PLAY_EVENT } from "./components/TimeMachine";
-import { About, Welcome } from "./components/Welcome";
+import { About } from "./components/About";
 import { loadData, silhouetteUrl } from "./data";
 import { fMa } from "./format";
-import { StoreProvider, hasUrlState, useStore } from "./state";
+import { StoreProvider, useStore } from "./state";
 import type { AppData } from "./types";
 import s from "./App.module.css";
+
+// the cover brings three.js (the globe): its own chunk, loaded when the cover is shown
+const Cover = lazy(() => import("./components/Cover").then((m) => ({ default: m.Cover })));
 
 export default function App() {
   const [data, setData] = useState<AppData | null>(null);
@@ -40,7 +41,7 @@ export default function App() {
 
 /* ---------- the lens: what is selected, and the four ways to look at it ---------- */
 const VIEWS = [
-  { mode: "machine", icon: "▶", name: "Time machine", ask: "Watch the story" },
+  { mode: "machine", icon: "▶", name: "Time machine", ask: "Travel in time" },
   { mode: "timeline", icon: "☰", name: "Timeline", ask: "When did they live?" },
   { mode: "tree", icon: "✺", name: "Family tree", ask: "How are they related?" },
   { mode: "guide", icon: "◎", name: "Field guide", ask: "What lived where?" },
@@ -100,19 +101,16 @@ function Views() {
 /** The page. Every view fills the screen exactly except the timeline, which scrolls. */
 function Shell() {
   const { state, dispatch } = useStore();
-  // the welcome screen: on the first visit in this browser
-  // (not when the address already points somewhere: a shared link goes straight there)
-  const [welcome, setWelcome] = useState(() => { if (hasUrlState()) return false; try { return !localStorage.getItem(SEEN); } catch { return true; } });
   const [about, setAbout] = useState(false); // the title opens a compact "about"
-  const close = () => { setWelcome(false); try { localStorage.setItem(SEEN, "1"); } catch { /* private mode */ } };
-  const start = () => {
-    close();
-    dispatch({ type: "mode", mode: "machine" });
-    dispatch({ type: "time", t: 252 });
-    setTimeout(() => window.dispatchEvent(new Event(PLAY_EVENT)), 300); // the time machine starts playing
-  };
+  const start = () => { dispatch({ type: "mode", mode: "machine" }); dispatch({ type: "time", t: 252 }); }; // back to the cover, at the start
+  // the cover is dark, the whole page with it (to the window's edges); the other views stay light
+  const dark = state.mode === "machine";
+  useEffect(() => {
+    document.body.style.background = dark ? "var(--stage-dark)" : "";
+    return () => { document.body.style.background = ""; };
+  }, [dark]);
   return (
-    <div className={state.mode !== "timeline" ? s.fullScreen : undefined}>
+    <div className={`${state.mode !== "timeline" ? s.fullScreen : ""} ${dark ? "theme-dark" : ""}`}>
       <Header onAbout={() => setAbout(true)} />
       <Layout />
       {/* credits, always there and quiet, in the gutter under the views */}
@@ -126,13 +124,11 @@ function Shell() {
           <a href="https://www.wikipedia.org" target="_blank" rel="noopener"> Wikipedia</a>
         </span>
       </footer>
-      {welcome && <Welcome onStart={start} onExplore={close} />}
       {about && <About onClose={() => setAbout(false)} onReplay={() => { setAbout(false); start(); }} />}
     </div>
   );
 }
 
-const SEEN = "deep-lineages:welcome-seen";
 
 /** Full-width timeline; the profile opens as a column on the right (a bottom sheet on phones) when something is selected. */
 function Layout() {
@@ -169,7 +165,7 @@ function Layout() {
   return (
     // id + tabIndex: the target of the "Skip to" link (focus lands here, the next Tab enters the view)
     <main id="content" tabIndex={-1} className={`${s.layout} ${open ? (folded ? s.withRail : s.withPanel) : ""}`}>
-      {state.mode === "machine" ? <TimeMachine /> : state.mode === "tree" ? <TreeCard /> : state.mode === "guide" ? <FieldGuide /> : <TimelineCard />}
+      {state.mode === "machine" ? <Suspense fallback={<p className={s.loading}>Loading the Earth…</p>}><Cover /></Suspense> : state.mode === "tree" ? <TreeCard /> : state.mode === "guide" ? <FieldGuide /> : <TimelineCard />}
       {open && folded && (
         <div className={`${s.rail} segmented vertical`}>
           <button className={s.railOpen} onClick={() => setFolded(false)} aria-label="Show the profile" title="Show the profile">
@@ -206,7 +202,7 @@ function Header({ onAbout }: { onAbout: () => void }) {
       <Views />
       {/* the row is always there (empty in the views without keys), so the header keeps its height in every view */}
       <p className={s.hint}>
-        {state.mode === "machine" && <><kbd>Space</kbd> plays and pauses · drag the bar or use <kbd>←</kbd> <kbd>→</kbd> to travel · click a family · <kbd>Esc</kbd> closes it</>}
+        {state.mode === "machine" && <>Scroll the timeline or use <kbd>←</kbd> <kbd>→</kbd> to travel · click a dinosaur or a dot on the globe · <kbd>Esc</kbd> closes it</>}
         {state.mode === "tree" && <>Pinch to zoom · click a group to center it · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move · type a name · <kbd>Esc</kbd> closes it</>}
         {state.mode === "guide" && <>Pick a continent, or click the map for a zone · in the list, <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> opens · <kbd>Esc</kbd> closes it</>}
         {state.mode === "timeline" && <>Drag along the timeline · <kbd>←</kbd> <kbd>→</kbd> 1 Myr · <kbd>Shift</kbd> 10 Myr · click a family · <kbd>Esc</kbd> closes it</>}

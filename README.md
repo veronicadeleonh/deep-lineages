@@ -15,17 +15,17 @@ in depth, plus every one of the 7,043 fossils (over 1,500 genera) from the Paleo
 
 ## What's inside
 
-The **Time machine** tells the story; the other three are a **deep dive** into it. Whatever you pick (a moment in
+The **Time machine** is the cover; the other three are a **deep dive**. Whatever you pick (a moment in
 time, a family, a genus) comes with you from one view to the next: the header shows what you're _following_, so
 you can look at the same animal as a story, a timeline, a tree and a map.
 
 ### ▶ Time machine
 
-Press play and travel from the Great Dying (252 Ma) to the asteroid (66 Ma). The continents drift, fossils pop up
-where they were buried, and the story is told in ten short chapters, like a little documentary. Each chapter
-shows big events pulsing on the map (Siberian Traps, Chicxulub…), a mini chart of how many genera were around,
-and the dinosaur with the most fossils in that stretch of time. On the right, the families on the map right now;
-pick one and a small card unfolds with the essentials and a way to dive deeper.
+The Earth of back then, as a globe you can turn. Scroll the timeline at the bottom from the Great Dying (252 Ma)
+to the asteroid (66 Ma): the continents drift, and the fossils from that moment light up where they lay. The
+timeline itself shows where the fossil record is rich and where it's nearly empty. Above it, the dinosaurs on
+record at that moment; pick one (or click a dot on the globe to see who was found there) and a card opens with
+the essentials, the others of that moment a click away, and a way into the deep dive.
 
 ![Time machine](docs/screenshots/time-machine.png)
 
@@ -76,7 +76,8 @@ works out of the box.
 
 ## Under the hood
 
-**App:** React + TypeScript + Vite, D3 for scales, shapes and map projections, CSS Modules. No backend: it's all
+**App:** React + TypeScript + Vite, D3 for scales, shapes and map projections, three.js (through
+[react-globe.gl](https://github.com/vasturiano/react-globe.gl)) for the globe, CSS Modules. No backend: it's all
 static files. Vite serves `data/processed/` as the app's public folder, so the app and the data pipeline share
 one copy of the data.
 
@@ -129,8 +130,7 @@ curl -o data/raw/dinos_pbdb.csv "https://paleobiodb.org/data1.2/occs/list.csv?ba
 
 ```
 app/                 the app (React + TypeScript + Vite)
-  src/components/    TimeMachine, Timeline, TreeView, FieldGuide, FamilyPanel, Welcome…
-  src/story.ts       the time machine's ten chapters
+  src/components/    Cover (the globe), Timeline, TreeView, FieldGuide, FamilyPanel, About…
   src/assets/        today's land (Natural Earth) for the field guide
 data/raw/            downloaded data, untouched (+ api_cache/)
 data/processed/      app-ready data: families, genera, fossils, paleomaps, silhouettes
@@ -148,11 +148,11 @@ prototype/           the very first version (plain HTML + D3), kept for nostalgi
 - **A fossil record isn't a lifespan.** Families surely appeared before their first known fossil and lasted
   after their last. The fades in the timeline are there to remind you.
 - **The record is biased.** Big animals with sturdy bones, living where sediments piled up, fossilize much
-  better. That's why a genus known almost only from teeth (_Richardoestesia_) can "win" a chapter.
+  better. That's why a genus known almost only from teeth (_Richardoestesia_) can top the list of its time.
 - **Sizes aren't here (yet).** Lengths and weights you read online are estimates from partial skeletons, and
   vary a lot between sources; if they come, they'll come from one scientific dataset, with its uncertainty.
-- **The maps are approximate.** Continents jump every 10 million years (with a crossfade in between), and the
-  positions of the events on the map are estimated from nearby fossil sites.
+- **The maps are approximate.** Continents are reconstructed every 10 million years, so on the globe they jump
+  from one reconstruction to the next (the flat maps crossfade between them).
 
 ---
 

@@ -1,32 +1,6 @@
-/* PROTOTYPE: the cover. One screen, no scrolling: the Earth in the middle, the dinosaurs of the moment and the
-   timeline along the bottom. */
-/* a dark page: the semantic roles are redefined here, so every component inside follows without changes.
-   Contrast on --stage-dark (#18222b), WCAG 2 / APCA: text 14.7 / Lc 99, text-2 12.1 / 85, text-3 10.7 / 77,
-   accent text (amber-300) 9.3 / 69, diet edges ≥ 3:1 (herb green-400 8.2, carn 3.3, other 4.1) */
-.page {
-  color-scheme: dark;
-  --surface: var(--stage-dark);
-  --bg: color-mix(in srgb, var(--gray-0) 6%, var(--stage-dark));      /* panels a step lighter: the globe's */
-  --surface-2: color-mix(in srgb, var(--gray-0) 9%, var(--stage-dark)); /* buttons */
-  --line: color-mix(in srgb, var(--gray-0) 18%, var(--stage-dark));
-  --text: var(--gray-50);
-  --text-2: var(--gray-200);
-  --text-3: var(--gray-300);
-  --cursor: var(--amber-300);
-  --accent-text: var(--amber-300);
-  --diet-herb: var(--green-400);              /* green-800 would vanish on dark (2.5:1) */
-  --diet-other-fill: var(--gray-700);         /* "no data" still recedes: dark, not near white */
-  --diet-other-hover: var(--gray-600);
-  /* roles built from --surface at :root keep the light value unless they are restated here */
-  --veil: color-mix(in srgb, var(--surface) 85%, transparent);
-  --map-halo: 0 0 2px var(--surface), 0 0 2px var(--surface), 0 0 4px var(--surface);
-  height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; background: var(--surface); color: var(--text);
-}
-.loading { padding: var(--space-8); color: var(--text-2); }
-
-.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
-.title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: var(--tracking-tight); }
-.back { font-size: var(--fs-md); color: var(--text); text-decoration: underline; text-decoration-color: var(--cursor); text-underline-offset: 3px; }
+/* The cover. It fills the view's area: the Earth in the middle, the dinosaurs of the moment and the timeline along
+   the bottom. Its dark colors come from .theme-dark (global.css), set on the whole app while the cover is shown. */
+.cover { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 
 /* ---------- the stage: the globe in the middle, the time in a corner, the card on the left ---------- */
 .stage { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; }
@@ -63,12 +37,7 @@ button.pinRow:hover .tipName { text-decoration: underline; text-decoration-color
 .keyDot { width: 10px; height: 10px; border-radius: var(--radius-full); flex: none; box-shadow: 0 0 0 var(--border-thin) var(--surface); }
 .keyPick { width: 13px; height: 13px; }
 .keyNote { color: var(--text-3); }
-.when { position: absolute; top: var(--space-2); left: var(--space-4); pointer-events: none; }
-.when p { margin: 0; }
-.clock { font-size: var(--fs-clock-compact); font-weight: var(--fw-bold); line-height: var(--lh-none); font-variant-numeric: tabular-nums; letter-spacing: var(--tracking-display); }
-.clock span { display: block; margin-top: var(--space-1); font-size: var(--fs-md); font-weight: var(--fw-regular); letter-spacing: 0; color: var(--text-2); }
-.epochNow { margin-top: var(--space-2) !important; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--accent-text); }
-.count { margin-top: var(--space-1) !important; font-size: var(--fs-sm); color: var(--text-3); }
+.count { margin: 0 0 var(--space-1-5); font-size: var(--fs-sm); color: var(--text-3); }
 
 /* the card of one dinosaur */
 .card {
@@ -137,11 +106,15 @@ button.pinRow:hover .tipName { text-decoration: underline; text-decoration-color
 }
 .trackHint { margin: 0; text-align: center; font-size: var(--fs-xs); color: var(--text-3); }
 
+/* below 960px the app's page scrolls instead of filling the screen: the cover sets its own height */
+@media (max-width: 960px) {
+  .cover { height: auto; overflow: visible; }
+  .stage { height: min(100vw, 62dvh); }
+}
 @media (max-width: 700px) {
   .globeKey { left: var(--space-3); right: var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--fs-xs); }
   .keyTitle { display: none; } /* on a phone: one line of dots, the title would not fit */
-  .when { left: var(--space-3); }
-  .clock { font-size: var(--fs-2xl); }
-  .card { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 75%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  /* the card: a sheet over the bottom of the screen, as the profile is in the other views */
+  .card { position: fixed; z-index: var(--z-sheet); top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 70dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .cardSil { height: 64px; }
 }

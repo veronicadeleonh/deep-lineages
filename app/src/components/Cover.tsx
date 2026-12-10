@@ -1,18 +1,19 @@
-/* PROTOTYPE (branch proto/deep-time-scroll): the cover. The Earth in the middle of the screen, a timeline along the
-   bottom that marks where the fossil record is, and the dinosaurs of each moment above it. Moving through time
-   redraws the continents and lights up that moment's fossils; clicking a dinosaur opens its card, where you can
-   browse to the others of that moment or go into the app to explore it in depth.
-   Lazy-loaded at /#deep-time, so three.js never weighs on the main app. */
+/* The cover: the Earth in the middle of the screen, a timeline along the bottom that marks where the fossil record
+   is, and the dinosaurs of each moment above it. Moving through time redraws the continents and lights up that
+   moment's fossils; clicking a dinosaur opens its card, where you can browse to the others of that moment or dive
+   into the other views. Time and the chosen dinosaur live in the app's store, so they follow you to every view.
+   Lazy-loaded by the app, so three.js only arrives with the cover. */
 import { area, curveMonotoneX, max, scaleSqrt } from "d3";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import Globe, { type GlobeMethods } from "react-globe.gl";
 import { MeshBasicMaterial } from "three";
 import { TIME, dietOf } from "../constants";
-import { loadData, loadSnapshot, silhouetteUrl, type Snapshot } from "../data";
+import { loadSnapshot, silhouetteUrl, type Snapshot } from "../data";
 import { fMa, fNum } from "../format";
 import { durationOf, reducedMotion, useSize } from "../hooks";
 import type { AppData, Family, Genus } from "../types";
-import s from "./DeepTime.module.css";
+import { useStore } from "../state";
+import s from "./Cover.module.css";
 
 const FOSSIL_WINDOW = 5;
 const PX = 24;              // timeline pixels per million years: the whole Mesozoic is ~4,500px wide, scrolled sideways
@@ -35,20 +36,10 @@ function tokenColor(name: string) {
 /** A genus with what the cover needs: its family, and a silhouette (its own, or the family's shown fainter). */
 interface Dino { g: Genus; f: Family; svg: string | null; own: boolean }
 
-export function DeepTime() {
-  const [data, setData] = useState<AppData | null>(null);
-  useEffect(() => { loadData().then(setData); }, []);
-  // the dark page reaches the window's edges; the app's light body comes back on leaving
-  useEffect(() => {
-    document.body.style.background = "var(--stage-dark)";
-    return () => { document.body.style.background = ""; };
-  }, []);
-  return data ? <Cover data={data} /> : <p className={s.loading}>Loading the Earth…</p>;
-}
-
-function Cover({ data }: { data: AppData }) {
-  const [t, setT] = useState<number>(TIME[0]);
-  const [picked, setPicked] = useState<Dino | null>(null);
+export function Cover() {
+  const { data, state, dispatch } = useStore();
+  const t = state.t;
+  const setT = (v: number) => dispatch({ type: "time", t: v });
 
   /* every genus, with its family */
   const dinos = useMemo<Dino[]>(() => data.families.flatMap((f) =>
@@ -60,7 +51,10 @@ function Cover({ data }: { data: AppData }) {
   const around = useMemo(() => dinos.filter(({ g }) => g.range_ma[0] >= tKey && g.range_ma[1] <= tKey)
     .sort((a, b) => b.g.n - a.g.n), [dinos, tKey]);
 
-  /* ---------- the card: open one, browse to the next or previous of this moment, close ---------- */
+  /* ---------- the card: the followed genus (chosen here or in any view), if it is one of ours ---------- */
+  const picked = useMemo(() => (state.genus ? dinos.find((d) => d.g.genus === state.genus && d.f.family === state.selected) ?? null : null),
+    [dinos, state.genus, state.selected]);
+  const setPicked = (d: Dino | null) => dispatch(d ? { type: "genus", family: d.f.family, genus: d.g.genus } : { type: "select", family: null });
   const open = (d: Dino) => setPicked(d);
   const idx = picked ? around.findIndex((d) => d.g.genus === picked.g.genus) : -1;
   const browse = (step: number) => {
@@ -71,34 +65,25 @@ function Cover({ data }: { data: AppData }) {
 
   const ma = fMa(Math.round(t));
   const epoch = data.periods.find((p) => p.start >= t && p.end <= t)?.name ?? "";
-  const stage = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [SW, SH] = useSize(stage, [1200, 600]);
   const globeSize = Math.max(200, Math.min(SW - 32, SH - 16));
 
   return (
-    <div className={s.page}>
-      <header className={s.head}>
-        <h1 className={s.title}>Deep Lineages</h1>
-        <a className={s.back} href="/">Open the app →</a>
-      </header>
-
-      <main className={s.stage} ref={stage}>
+    <div className={s.cover}>
+      <div className={s.stage} ref={stage}>
         <Stars />
         <CoverGlobe data={data} t={t} size={globeSize} picked={picked} dinos={dinos} onOpen={open} />
 
-        <div className={s.when} aria-live="polite">
-          <p className={s.clock}>{ma} <span>million years ago</span></p>
-          <p className={s.epochNow}>{epoch}</p>
-          <p className={s.count}>{around.length} dinosaurs on record at this moment</p>
-        </div>
-
         {picked && (
-          <Card d={picked} n={around.length} i={idx} onBrowse={browse} onClose={() => setPicked(null)} />
+          <Card d={picked} n={around.length} i={idx} onBrowse={browse} onClose={() => setPicked(null)}
+            onDive={() => dispatch({ type: "mode", mode: "guide" })} />
         )}
-      </main>
+      </div>
 
       {/* the dinosaurs of this moment: pick one */}
       <section className={s.who} aria-label={`Dinosaurs ${ma} million years ago`}>
+        <p className={s.count} aria-live="polite">{around.length} dinosaur{around.length === 1 ? "" : "s"} on record at this moment</p>
         {around.length === 0
           ? <p className={s.none}>No dinosaur fossils from this moment yet. Move along the timeline.</p>
           : (
@@ -139,7 +124,8 @@ function Track({ data, t, onChange, epoch }: { data: AppData; t: number; onChang
   const path = area<{ ma: number; n: number }>().x((c) => x(c.ma)).y0(REC_H).y1((c) => yv(c.n)).curve(curveMonotoneX)(counts) ?? "";
   const ticks = Array.from({ length: 19 }, (_, i) => 250 - i * 10).filter((m) => m >= TIME[1]);
 
-  /* the time is where the scroll is */
+  /* the time is where the scroll is; on arrival, the strip scrolls to the time the app is at */
+  useLayoutEffect(() => { const el = box.current; if (el) el.scrollLeft = (TIME[0] - t) * PX; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = () => { const el = box.current; if (el) onChange(Math.max(TIME[1], Math.min(TIME[0], TIME[0] - el.scrollLeft / PX))); };
   const go = (ma: number) => { const el = box.current; if (el) el.scrollLeft = (TIME[0] - Math.max(TIME[1], Math.min(TIME[0], ma))) * PX; };
   // a vertical wheel (most mice) scrolls the strip sideways too
@@ -202,14 +188,13 @@ function Track({ data, t, onChange, epoch }: { data: AppData; t: number; onChang
 }
 
 /* ---------- the card of one dinosaur ---------- */
-function Card({ d, n, i, onBrowse, onClose }: { d: Dino; n: number; i: number; onBrowse: (step: number) => void; onClose: () => void }) {
+function Card({ d, n, i, onBrowse, onClose, onDive }: { d: Dino; n: number; i: number; onBrowse: (step: number) => void; onClose: () => void; onDive: () => void }) {
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { head.current?.focus(); }, [d]);
   const diet = dietOf(d.f);
   const [a, b] = d.g.range_ma;
   const where = Object.entries(d.g.continents).sort((p, q) => q[1] - p[1]).map(([c]) => c).join(", ");
   const extract = d.g.wikipedia?.extract;
-  const href = `/field-guide/${encodeURIComponent(d.f.family.replace(/ /g, "_"))}/${encodeURIComponent(d.g.genus.replace(/ /g, "_"))}?t=${Math.round(((a + b) / 2) * 10) / 10}`;
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") onClose();
     if (e.key === "ArrowRight") onBrowse(1);
@@ -229,7 +214,8 @@ function Card({ d, n, i, onBrowse, onClose }: { d: Dino; n: number; i: number; o
       </dl>
       {extract && <p className={s.extract}>{extract}</p>}
       {!d.own && <p className={s.silNote}>Silhouette of its family: there is none of {d.g.genus} itself.</p>}
-      <a className={s.deeper} href={href}>Explore {d.g.genus} in depth →</a>
+      {/* the deep dive: the field guide, with this dinosaur still followed */}
+      <button type="button" className={s.deeper} onClick={onDive}>Explore {d.g.genus} in depth →</button>
       {n > 1 && (
         <nav className={s.browse} aria-label="Other dinosaurs of this moment">
           <button type="button" onClick={() => onBrowse(-1)}>‹ Previous</button>
@@ -425,7 +411,7 @@ function PinnedList({ pin, dinoOf, famOfGenus, max, onOpen, onClose }: {
   const left = Math.min(pin.x + 12, max - 240), top = Math.min(pin.y + 12, max - 60);
   return (
     <div ref={box} className={s.pinned} style={{ left: Math.max(0, left), top }} role="dialog" aria-label={`${pin.n} fossils found here`}
-      onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}> {/* Esc closes the list, not the card behind it */}
       <div className={s.pinHead}>
         <p className={s.tipHead}>{pin.n} fossil{pin.n === 1 ? "" : "s"} here</p>
         <button type="button" className={s.pinClose} onClick={onClose} aria-label="Close">×</button>
