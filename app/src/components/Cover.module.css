@@ -68,9 +68,10 @@ button.pinRow:hover .tipName { text-decoration: underline; text-decoration-color
 .faint { opacity: .45; }
 
 /* ---------- the dinosaurs of this moment ---------- */
-.who { padding: var(--space-2) var(--space-4) 0; min-height: 76px; min-width: 0; }
-.none { margin: 0; padding: var(--space-4) 0; font-size: var(--fs-sm); color: var(--text-3); text-align: center; }
-.row { margin: 0; padding: 0 0 var(--space-2); list-style: none; display: flex; gap: var(--space-1-5); overflow-x: auto; scrollbar-width: thin; }
+.who { --row-h: 70px; padding: var(--space-2) var(--space-4) 0; min-width: 0; } /* --row-h: a dinosaur button and the room under it */
+/* the empty state takes the row's exact height, so the globe above doesn't jump when the first dinosaurs appear */
+.none { margin: 0; min-height: var(--row-h); display: flex; align-items: center; justify-content: center; font-size: var(--fs-sm); color: var(--text-3); text-align: center; }
+.row { margin: 0; padding: 0 0 var(--space-2); list-style: none; display: flex; gap: var(--space-1-5); overflow-x: auto; scrollbar-width: thin; min-height: var(--row-h); box-sizing: border-box; }
 .dino {
   font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--surface-2); border: var(--border-thin) solid var(--line);
   border-radius: var(--radius-md); padding: var(--space-1-5) var(--space-2-5); cursor: pointer;
