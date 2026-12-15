@@ -68,7 +68,7 @@
 .cursor { stroke: var(--cursor); stroke-width: 2; }
 .cursorFaint { stroke: var(--cursor); stroke-width: 1; opacity: .35; }
 
-.list { flex: 1; min-height: 0; overflow-y: auto; }
+.list { flex: 1; min-height: 0; overflow-y: auto; position: relative; } /* relative: holds its hidden hint (.sr-only is absolute), which would otherwise land far down the page */
 .item {
   display: grid; grid-template-columns: var(--lw) 1fr; align-items: center; width: 100%; padding: 0; margin: 0;
   font: inherit; text-align: left; color: var(--text); background: none; border: 0; border-bottom: var(--border-thin) solid color-mix(in srgb, var(--line) 50%, transparent); cursor: pointer;

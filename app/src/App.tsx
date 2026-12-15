@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { FamilyPanel } from "./components/FamilyPanel";
 import { TimelineCard } from "./components/Timeline";
 import { TreeCard } from "./components/TreeView";
@@ -76,10 +76,20 @@ function Following() {
   );
 }
 
+/** One page: the cover on top, then a chapter per deep dive. Going to a view scrolls to it. */
+const CHAPTER_ID: Record<(typeof VIEWS)[number]["mode"], string> = { machine: "top", timeline: "ch-when", tree: "ch-relatives", guide: "ch-where" };
+function goToView(mode: (typeof VIEWS)[number]["mode"], focus = false) {
+  const el = document.getElementById(CHAPTER_ID[mode]);
+  if (!el) return;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  if (focus) el.focus({ preventScroll: true });
+}
+
 function Views() {
   const { state, dispatch } = useStore();
   const button = (v: (typeof VIEWS)[number]) => (
-    <button key={v.mode} aria-current={state.mode === v.mode} onClick={() => dispatch({ type: "mode", mode: v.mode })}
+    <button key={v.mode} aria-current={state.mode === v.mode} onClick={() => { dispatch({ type: "mode", mode: v.mode }); goToView(v.mode); }}
       title={`${v.ask} · key ${VIEWS.indexOf(v) + 1}`} aria-keyshortcuts={String(VIEWS.indexOf(v) + 1)}>
       <span className={s.viewIcon} aria-hidden>{v.icon}</span>{v.name}
       <kbd className={s.viewKey} aria-hidden>{VIEWS.indexOf(v) + 1}</kbd>
@@ -98,20 +108,20 @@ function Views() {
 }
 
 
-/** The page. Every view fills the screen exactly except the timeline, which scrolls. */
+/** The page: the cover (dark, one screen tall), then the chapters (light) with the profile beside them. */
 function Shell() {
-  const { state, dispatch } = useStore();
+  const { dispatch } = useStore();
   const [about, setAbout] = useState(false); // the title opens a compact "about"
-  const start = () => { dispatch({ type: "mode", mode: "machine" }); dispatch({ type: "time", t: 252 }); }; // back to the cover, at the start
-  // the cover is dark, the whole page with it (to the window's edges); the other views stay light
-  const dark = state.mode === "machine";
-  useEffect(() => {
-    document.body.style.background = dark ? "var(--stage-dark)" : "";
-    return () => { document.body.style.background = ""; };
-  }, [dark]);
+  const start = () => { dispatch({ type: "mode", mode: "machine" }); dispatch({ type: "time", t: 252 }); goToView("machine"); }; // back to the cover, at the start
   return (
-    <div className={`${state.mode !== "timeline" ? s.fullScreen : ""} ${dark ? "theme-dark" : ""}`}>
-      <Header onAbout={() => setAbout(true)} />
+    <div>
+      {/* the cover: dark, the first screen; the page turns light where it ends (a clean edge, no gradient) */}
+      <div id="top" tabIndex={-1} className={`theme-dark ${s.coverBand}`}>
+        <Header onAbout={() => setAbout(true)} />
+        <div className={s.coverMain}>
+          <Suspense fallback={<p className={s.loading}>Loading the Earth…</p>}><Cover /></Suspense>
+        </div>
+      </div>
       <Layout />
       {/* credits, always there and quiet, in the gutter under the views */}
       <footer className={s.footer}>
@@ -130,11 +140,11 @@ function Shell() {
 }
 
 
-/** Full-width timeline; the profile opens as a column on the right (a bottom sheet on phones) when something is selected. */
+/** The chapters, one under the other; the profile opens as a column on the right (a bottom sheet on phones) when something is followed. */
 function Layout() {
   const { data, state, dispatch } = useStore();
   const selected = state.selected != null;
-  const open = selected && state.mode !== "machine"; // the time machine shows its own small card instead
+  const open = selected; // beside the chapters; the cover keeps its own small card
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") dispatch({ type: "select", family: null }); };
@@ -152,7 +162,7 @@ function Layout() {
       if (!v || !/^[1-4]$/.test(e.key)) return;
       e.preventDefault();
       dispatch({ type: "mode", mode: v.mode });
-      requestAnimationFrame(() => document.getElementById("content")?.focus());
+      goToView(v.mode, true); // focus moves to the chapter, so the next Tab is inside it
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -165,7 +175,11 @@ function Layout() {
   return (
     // id + tabIndex: the target of the "Skip to" link (focus lands here, the next Tab enters the view)
     <main id="content" tabIndex={-1} className={`${s.layout} ${open ? (folded ? s.withRail : s.withPanel) : ""}`}>
-      {state.mode === "machine" ? <Suspense fallback={<p className={s.loading}>Loading the Earth…</p>}><Cover /></Suspense> : state.mode === "tree" ? <TreeCard /> : state.mode === "guide" ? <FieldGuide /> : <TimelineCard />}
+      <div className={s.chapters}>
+        <Chapter id="ch-when" title="When did they live?"><TimelineCard /></Chapter>
+        <Chapter id="ch-relatives" title="How are they related?" tall><TreeCard /></Chapter>
+        <Chapter id="ch-where" title="What lived where?" tall><FieldGuide /></Chapter>
+      </div>
       {open && folded && (
         <div className={`${s.rail} segmented vertical`}>
           <button className={s.railOpen} onClick={() => setFolded(false)} aria-label="Show the profile" title="Show the profile">
@@ -186,6 +200,17 @@ function Layout() {
   );
 }
 
+/** A chapter of the deep dive: a labelled section (screen readers can jump between them), focusable as a skip target. */
+function Chapter({ id, title, tall, children }: { id: string; title: string; tall?: boolean; children: ReactNode }) {
+  return (
+    <section id={id} tabIndex={-1} aria-labelledby={`${id}-h`} className={s.chapter}>
+      <h2 id={`${id}-h`} className={s.chapterTitle}>{title}</h2>
+      {/* the tree and the map are drawn to the size of their box: give them a screen's worth of height */}
+      <div className={tall ? s.chapterTall : undefined}>{children}</div>
+    </section>
+  );
+}
+
 function Header({ onAbout }: { onAbout: () => void }) {
   const { data, state } = useStore();
   const period = data.periods.find((p) => state.t <= p.start && state.t >= p.end);
@@ -193,8 +218,8 @@ function Header({ onAbout }: { onAbout: () => void }) {
   return (
     <header className={s.top}>
       {/* the first stop for the keyboard: straight to the view, past the header (WCAG 2.4.1) */}
-      <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); document.getElementById("content")?.focus(); }}>
-        Skip to the {VIEWS.find((v) => v.mode === state.mode)?.name.toLowerCase() ?? "view"}
+      <a className="skip" href="#ch-when" onClick={(e) => { e.preventDefault(); goToView("timeline", true); }}>
+        Skip to the chapters
       </a>
       <p className={s.eyebrow}><button className={s.home} onClick={onAbout} title="About Deep Lineages">🦕 <b>Deep Lineages</b></button><span className={s.tagline}> · dinosaur families of the Mesozoic</span></p>
       <Following />
@@ -202,10 +227,7 @@ function Header({ onAbout }: { onAbout: () => void }) {
       <Views />
       {/* the row is always there (empty in the views without keys), so the header keeps its height in every view */}
       <p className={s.hint}>
-        {state.mode === "machine" && <>Scroll the timeline or use <kbd>←</kbd> <kbd>→</kbd> to travel · click a dinosaur or a dot on the globe · <kbd>Esc</kbd> closes it</>}
-        {state.mode === "tree" && <>Pinch to zoom · click a group to center it · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move · type a name · <kbd>Esc</kbd> closes it</>}
-        {state.mode === "guide" && <>Pick a continent, or click the map for a zone · in the list, <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> opens · <kbd>Esc</kbd> closes it</>}
-        {state.mode === "timeline" && <>Drag along the timeline · <kbd>←</kbd> <kbd>→</kbd> 1 Myr · <kbd>Shift</kbd> 10 Myr · click a family · <kbd>Esc</kbd> closes it</>}
+        {<>Scroll the timeline or use <kbd>←</kbd> <kbd>→</kbd> to travel · click a dinosaur or a dot on the globe · <kbd>Esc</kbd> closes it</>}
       </p>
     </header>
   );
