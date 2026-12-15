@@ -70,7 +70,7 @@ export function Cover() {
   const globeSize = Math.max(200, Math.min(SW - 32, SH - 16));
 
   return (
-    <div className={s.cover}>
+    <div className={s.cover} data-cover>
       <div className={s.stage} ref={stage}>
         <Stars />
         <CoverGlobe data={data} t={t} size={globeSize} picked={picked} dinos={dinos} onOpen={open} />
@@ -190,7 +190,12 @@ function Track({ data, t, onChange, epoch }: { data: AppData; t: number; onChang
 /* ---------- the card of one dinosaur ---------- */
 function Card({ d, n, i, onBrowse, onClose, onDive }: { d: Dino; n: number; i: number; onBrowse: (step: number) => void; onClose: () => void; onDive: () => void }) {
   const head = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { head.current?.focus(); }, [d]);
+  // a new dinosaur moves the focus to its card, but only while you're on the cover: a pick made in the chapters below
+  // (the bar's search, the timeline) keeps the focus there, and the page doesn't jump back up to the cover
+  useEffect(() => {
+    const at = document.activeElement;
+    if (!at || at === document.body || at.closest("[data-cover]")) head.current?.focus({ preventScroll: true });
+  }, [d.g.genus]); // eslint-disable-line react-hooks/exhaustive-deps -- the dinosaur, not the object (rebuilt every render)
   const diet = dietOf(d.f);
   const [a, b] = d.g.range_ma;
   const where = Object.entries(d.g.continents).sort((p, q) => q[1] - p[1]).map(([c]) => c).join(", ");
@@ -341,6 +346,14 @@ function CoverGlobe({ data, t, size, picked, dinos, onOpen }: { data: AppData; t
   /* clicking a dot pins its list: the dinosaurs found there become buttons that open their card.
      A place with a single dinosaur that has a card opens it straight away */
   const wrap = useRef<HTMLDivElement>(null);
+  // the globe redraws every frame (three.js): stop it while it's off screen, so the chapters below scroll smoothly
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) globe.current?.resumeAnimation(); else globe.current?.pauseAnimation(); });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const [pin, setPin] = useState<{ x: number; y: number; n: number; genera: [string, number][] } | null>(null);
   // our own hit test, on the screen position of each dot: sturdier than the library's click on such small targets
   const down = useRef<{ x: number; y: number } | null>(null);

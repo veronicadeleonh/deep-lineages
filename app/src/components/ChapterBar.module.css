@@ -1,0 +1,38 @@
+/* the bar under the cover: sticky while the chapters scroll */
+.bar {
+  position: sticky; top: 0; z-index: var(--z-popover);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-6);
+  background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(6px);
+  border-bottom: var(--border-thin) solid var(--line);
+}
+.id { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--fs-lg); }
+.sil { width: 46px; height: 22px; flex: none; background: var(--text); -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+.none { color: var(--text-3); font-size: var(--fs-md); }
+.t { font-size: var(--fs-md); color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* the period line: a slider */
+.line { position: relative; width: min(380px, 30vw); height: 26px; cursor: ew-resize; touch-action: none; border-radius: var(--radius-xs); }
+.line svg { display: block; }
+.label { fill: var(--gray-0); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.labelDark { fill: var(--gray-900); font-size: var(--fs-xs); font-weight: var(--fw-semibold); } /* the Triassic's lighter violet takes dark text */
+.now { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px solid var(--cursor); translate: -1px 0; pointer-events: none; }
+
+.find input {
+  font: inherit; font-size: var(--fs-md); color: var(--text); width: 230px;
+  background: var(--surface); border: var(--border-thin) solid var(--line); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2-5);
+}
+
+/* the chapters' index; the one on screen underlined in amber */
+.index { display: flex; gap: var(--space-0-5); margin-left: auto; }
+.index a { font-size: var(--fs-md); color: var(--text-3); text-decoration: none; padding: var(--space-1) var(--space-2-5); border-bottom: 2px solid transparent; }
+.index a:hover { color: var(--text); }
+.index a[aria-current] { color: var(--text); border-bottom-color: var(--cursor); }
+
+@media (max-width: 960px) {
+  .bar { padding: var(--space-2) var(--space-4); }
+  .line { width: 100%; order: 3; }
+  .find { order: 4; flex: 1; }
+  .find input { width: 100%; }
+  .index { order: 5; margin-left: 0; width: 100%; overflow-x: auto; }
+}

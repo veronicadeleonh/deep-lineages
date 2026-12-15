@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type Dispatch, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type Dispatch, type ReactNode } from "react";
 import { TIME } from "./constants";
 import { isAlive, round1 } from "./format";
 import type { AppData, LineageKey, Range } from "./types";
@@ -173,4 +173,16 @@ export function useStore() {
   const v = useContext(Ctx);
   if (!v) throw new Error("useStore must be used inside <StoreProvider>");
   return v;
+}
+
+/** Pauses a part of the page while it's off screen: its views keep the state they last showed and don't re-render on
+    every change (moving the time redraws only what you can see). When it comes back on screen it catches up at once.
+    Their state (zoom, scroll, open groups) is kept: nothing is unmounted. */
+export function FreezeStore({ frozen, children }: { frozen: boolean; children: ReactNode }) {
+  const live = useContext(Ctx);
+  const kept = useRef(live);
+  const kids = useRef(children);
+  if (!frozen) { kept.current = live; kids.current = children; }
+  // the same value and the same elements while frozen: React skips the whole subtree
+  return <Ctx.Provider value={kept.current}>{kids.current}</Ctx.Provider>;
 }
