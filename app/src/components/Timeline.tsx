@@ -238,6 +238,41 @@ function Timeline({ animateTo, zoomBy, deckTop }: { animateTo: (to: Range) => vo
     return { items, spans, trees, H: y + AXIS };
   }, [data, famTree, open, view, rowsTop, ROW, state.foldedLineages, selected, state.focusNow, state.focusNow ? t : 0]);
 
+  /* the open family whose genera are under the deck: its row has scrolled away, so a copy of it sticks under the deck
+     (like a list's section header), and it stays clear which family the genera belong to */
+  const openSpans = useMemo(() => {
+    const out: { f: Family; y0: number; y1: number }[] = [];
+    items.forEach((it, i) => {
+      if (it.type !== "fam" || !open.has(it.f.family)) return;
+      const next = items.slice(i + 1).find((n) => n.type === "fam" || n.type === "head" || n.type === "fold" || n.type === "rel");
+      out.push({ f: it.f, y0: it.y, y1: next ? next.y : H - AXIS });
+    });
+    return out;
+  }, [items, open, H]);
+  const deckRef = useRef<HTMLDivElement>(null);
+  const rowsRef = useRef<SVGSVGElement>(null);
+  const [stuck, setStuck] = useState<Family | null>(null);
+  useEffect(() => {
+    const deck = deckRef.current, rows = rowsRef.current, box = wrap.current;
+    if (!deck || !rows || !box) return;
+    // the deck's height, for where the sticky header sits
+    const ro = new ResizeObserver(() => box.style.setProperty("--deck-h", `${deck.offsetHeight}px`));
+    ro.observe(deck);
+    let scroller: HTMLElement | Window = window;
+    for (let el = box.parentElement; el; el = el.parentElement) if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { scroller = el; break; }
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const line = deck.getBoundingClientRect().bottom - rows.getBoundingClientRect().top + rowsTop; // the deck's lower edge, in row coordinates
+      const sp = openSpans.find((o) => o.y0 + ROW / 2 < line && o.y1 - GROW > line);
+      setStuck(sp ? sp.f : null);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
+    check();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => { ro.disconnect(); scroller.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, [openSpans, rowsTop, ROW]);
+
   /* ---------- the rows as a tree, for the keyboard (ARIA tree pattern) ----------
      One Tab stop: ↑ ↓ move between rows, → unfolds (or steps in), ← folds (or steps out), Enter selects,
      Home / End jump to the ends. Lineages are level 1, families and relatives level 2, genera level 3. */
@@ -527,6 +562,10 @@ function Timeline({ animateTo, zoomBy, deckTop }: { animateTo: (to: Range) => vo
   const zoomTo = (a: number, b: number) => { const p = (a - b) * 0.04; animateTo([a + p, b - p]); };
 
   /* ---------- tooltips ---------- */
+  // periods and stages: the app's own tooltip, at once (the native one waits a second and never shows on touch)
+  const timeTip = (name: string, start: number, end: number) => (
+    <><b>{name}</b><br /><span>{fRange([start, end])} · {fMa(start - end)} million years</span><br /><span>Click to zoom in</span></>
+  );
   const famTip = (f: Family) => (
     <>
       {f.phylopic?.svg && <img className="sil" src={silhouetteUrl(f.phylopic.svg)} alt="" />}
@@ -606,8 +645,9 @@ function Timeline({ animateTo, zoomBy, deckTop }: { animateTo: (to: Range) => vo
         {now(p) && <rect className={s.bandNow} x={x0} width={w} y={y0} height={y1 - y0} />}
         {labels && (
           <text className={`${s.periodLabel} ${s.zoomable} ${now(p) ? s.periodNow : ""}`} x={(x0 + x1) / 2} y={M.t + 15} textAnchor="middle"
-            data-stop onPointerDown={() => zoomTo(p.start, p.end)}>
-            {label}<title>{`${p.name} · ${fRange([p.start, p.end])} · click to zoom in`}</title>
+            data-stop onPointerDown={() => { tip.hide(); zoomTo(p.start, p.end); }}
+            onPointerMove={(e) => tip.show(timeTip(p.name, p.start, p.end), e)} onPointerLeave={() => tip.hide()}>
+            {label}
           </text>
         )}
       </g>
@@ -632,7 +672,7 @@ function Timeline({ animateTo, zoomBy, deckTop }: { animateTo: (to: Range) => vo
       ref={wrap} className={s.timeline}
     >
       {/* the deck stays on screen while the rows scroll: zoom controls, periods, stages, diversity, cursor and the paleomap */}
-      <div className={s.deck}>
+      <div ref={deckRef} className={s.deck}>
         {deckTop}
         {/* the time axis is the slider (only it: the zoom buttons and the rows are controls of their own) */}
         <div className={s.deckPlot} tabIndex={0} role="slider" onKeyDown={onKeyDown}
@@ -649,9 +689,8 @@ function Timeline({ animateTo, zoomBy, deckTop }: { animateTo: (to: Range) => vo
             return (
               <g key={st.name}>
                 <rect className={`${s.stage} ${s.zoomable} ${now(st) ? s.stageNow : ""}`} x={x0 + 0.5} width={Math.max(0, w - 1)} y={stageTop + 1} height={STAGE - 3} rx={3}
-                  data-stop onPointerDown={() => zoomTo(st.start, st.end)}>
-                  <title>{`${st.name} · ${fRange([st.start, st.end])} · click to zoom in`}</title>
-                </rect>
+                  data-stop onPointerDown={() => { tip.hide(); zoomTo(st.start, st.end); }}
+                  onPointerMove={(e) => tip.show(timeTip(st.name, st.start, st.end), e)} onPointerLeave={() => tip.hide()} />
                 {label && <text className={`${s.stageLabel} ${now(st) ? s.stageLabelNow : ""}`} x={(x0 + x1) / 2} y={stageTop + 11.5} textAnchor="middle">{label}</text>}
               </g>
             );
@@ -703,7 +742,20 @@ function Timeline({ animateTo, zoomBy, deckTop }: { animateTo: (to: Range) => vo
       )}
       </div>
 
-      <svg viewBox={`0 ${rowsTop} ${W} ${H - rowsTop}`} width={W} height={H - rowsTop} {...svgEvents}
+      {/* the open family, stuck under the deck while you scroll through its genera */}
+      <div className={s.stickyFam} aria-live="off">
+        {stuck && (
+          <div className={s.stickyFamRow} style={{ marginLeft: GUT, width: W - M.r - GUT }}>
+            <button className={s.stickyFold} onClick={() => dispatch({ type: "fold", family: stuck.family, open: false })}
+              aria-label={`Fold ${stuck.family}'s genera`} title="Fold its genera">▾</button>
+            {stuck.phylopic?.svg && <i className={s.stickySil} style={{ ["--src" as string]: `url("${silhouetteUrl(stuck.phylopic.svg)}")` }} aria-hidden />}
+            <b>{stuck.family}</b>
+            <span className={s.stickyN}>· {fNum(data.genera[stuck.family]?.genera.length ?? 0)} genera</span>
+          </div>
+        )}
+      </div>
+
+      <svg ref={rowsRef} viewBox={`0 ${rowsTop} ${W} ${H - rowsTop}`} width={W} height={H - rowsTop} {...svgEvents}
         role="tree" aria-label="Families by lineage" aria-describedby="timeline-keys"
         onKeyDown={(e) => { keys.handlers.keyed(); onTreeKey(e); }} onFocus={keys.handlers.onFocus} onBlur={keys.handlers.onBlur}>
         <defs>
