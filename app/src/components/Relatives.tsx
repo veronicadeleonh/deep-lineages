@@ -146,10 +146,15 @@ export function Relatives() {
   return (
     <section className={`card ${s.card}`} aria-label="Every genus in a circle">
       <p className={s.key}>
-        <span className={s.keyTitle}>Genera, by their first fossil</span>
-        <span><i style={{ background: "var(--period-tri)" }} />Triassic</span><span><i style={{ background: "var(--period-jur)" }} />Jurassic</span><span><i style={{ background: "var(--period-cre)" }} />Cretaceous</span>
-        <span className={s.keyTitle}>Outer ring, the family's diet</span>
-        <span><i style={{ background: "var(--diet-herb)" }} />herbivore</span><span><i style={{ background: "var(--diet-carn)" }} />carnivore</span><span><i style={{ background: "var(--diet-other)" }} />no data</span>
+        {/* each group of the key stays together: when there's no room for both, the second goes under the first */}
+        <span className={s.keyGroup}>
+          <span className={s.keyTitle}>Genera, by their first fossil</span>
+          <span><i style={{ background: "var(--period-tri)" }} />Triassic</span><span><i style={{ background: "var(--period-jur)" }} />Jurassic</span><span><i style={{ background: "var(--period-cre)" }} />Cretaceous</span>
+        </span>
+        <span className={s.keyGroup}>
+          <span className={s.keyTitle}>Outer ring, the family's diet</span>
+          <span><i style={{ background: "var(--diet-herb)" }} />herbivore</span><span><i style={{ background: "var(--diet-carn)" }} />carnivore</span><span><i style={{ background: "var(--diet-other)" }} />no data</span>
+        </span>
       </p>
       {/* a fixed height, so the card keeps its size as you go in and out */}
       <nav className={s.crumbs} aria-label="Where the circle is">
