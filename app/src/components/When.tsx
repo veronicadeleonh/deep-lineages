@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import { area, curveStepAfter, max, scaleLinear } from "d3";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { area, curveStepAfter, hierarchy, max, mean, min, scaleLinear, type HierarchyNode, type ScaleLinear } from "d3";
 import { EXTINCTIONS, GROUPS, dietOf, groupOf } from "../constants";
 import { silhouetteUrl } from "../data";
 import { fMa, fNum, fRange } from "../format";
@@ -11,7 +11,9 @@ import s from "./When.module.css";
 
 /* When did it live: the genera on record (drag it to move in time), the periods in violet and their stages (click one to
    zoom into it), then every family by lineage. Only the followed animal's lineage is open; the others fold into one line.
-   The followed family sits on a soft amber ground with its genera, so it's clear which family holds them. */
+   The followed family sits on a soft amber ground; its row opens and folds its genera (folded at first). Families are in
+   family-tree order, with the tree's branches drawn under the bars: each group splits at its oldest fossil, and the way to
+   the followed family is amber. */
 
 const FULL: Range = [252, 66];
 const periodFill = (name: string) => name.includes("Triassic") ? "var(--period-tri)" : name.includes("Jurassic") ? "var(--period-jur)" : "var(--period-cre)";
@@ -26,6 +28,7 @@ export function When() {
   const [dom, setDom] = useState<Range>(FULL);
   const [zoomName, setZoomName] = useState<string | null>(null);
   const [openLin, setOpenLin] = useState<Set<LineageKey>>(new Set());
+  const [genOpenFor, setGenOpenFor] = useState<string | null>(null); // a new family starts with its genera folded
   const t = state.t;
 
   const fam = state.selected ? data.families.find((f) => f.family === state.selected) : undefined;
@@ -56,7 +59,7 @@ export function When() {
     <>{f.phylopic?.svg && <img className="sil" src={silhouetteUrl(f.phylopic.svg)} alt="" />}
       <b>{f.family}</b><br /><span>Fossil record {fRange(f.range_ma)}</span><br />
       <span>{fNum(data.genera[f.family]?.genera.length ?? f.n_genera)} genera · {dietOf(f).label.toLowerCase()}</span><br />
-      <span>{f.family === state.selected ? "You're following it" : "Click to follow it"}</span></>
+      <span>{f.family !== state.selected ? "Click to follow it" : genOpenFor === f.family ? "You're following it · click to fold its genera" : "You're following it · click to show its genera"}</span></>
   );
   const genTip = (f: Family, g: Genus) => (
     <>{(g.phylopic?.svg ?? f.phylopic?.svg) && <img className="sil" src={silhouetteUrl((g.phylopic?.svg ?? f.phylopic?.svg)!)} alt="" style={g.phylopic ? undefined : { opacity: .45 }} />}
@@ -79,9 +82,11 @@ export function When() {
     const mine = gr.key === followedLin;
     const folded = !!fam && !mine && !openLin.has(gr.key);
     const toggle = () => setOpenLin((o) => { const n = new Set(o); if (n.has(gr.key)) n.delete(gr.key); else n.add(gr.key); return n; });
-    const shown = fams.filter((f) => over(f.range_ma) || f.family === state.selected);
+    const tree = familyTree(fams.filter((f) => over(f.range_ma) || f.family === state.selected), gr.key, (f) => data.genera[f.family]?.path ?? []);
+    const shown = tree.leaves().map((l) => l.data.fam!);
     return (
       <div key={gr.key} className={s.lineage}>
+        {!folded && shown.length > 0 && <Branches tree={tree} x={x} W={W} followed={state.selected} layoutKey={`${shown.map((f) => f.family).join()}|${genOpenFor}|${W}`} />}
         {mine ? <h3 className={`${s.linTitle} ${s.linMine}`}>{gr.label}</h3> : (
           <h3 className={s.linTitle}>
             <button aria-expanded={!folded} onClick={toggle}>
@@ -96,20 +101,23 @@ export function When() {
             {fams.map((f) => <span key={f.family}>{bar(f.range_ma, { background: dietOf(f).fill, borderColor: dietOf(f).color, opacity: .5 }, s.bar)}</span>)}
           </span></div>
         ) : shown.length ? shown.map((f) => {
-          const on = f.family === state.selected;
+          const on = f.family === state.selected, open = on && genOpenFor === f.family;
+          const nGen = data.genera[f.family]?.genera.length ?? 0;
           const famRow = (
-            <button key={f.family} className={`${s.row} ${on ? s.on : ""}`}
-              {...rowProps(`${f.family}, ${fRange(f.range_ma)}, ${dietOf(f).label}`, famTip(f), () => dispatch({ type: "select", family: f.family }))}>
-              <span className={s.name}>{sil(f.phylopic?.svg)}<span>{f.family}{on && <span className={s.n}> · {fNum(data.genera[f.family]?.genera.length ?? 0)}</span>}</span></span>
-              <span className={s.track}>{bar(f.range_ma, { background: dietOf(f).fill, borderColor: dietOf(f).color }, `${s.bar} ${on ? s.barOn : ""}`)}</span>
+            // the followed family's row opens and folds its genera; any other row follows its family
+            <button key={f.family} data-fam={f.family} className={`${s.row} ${on ? s.on : ""}`} aria-expanded={on ? open : undefined}
+              {...rowProps(on ? `${f.family}: ${open ? "fold" : "show"} its ${nGen} genera` : `${f.family}, ${fRange(f.range_ma)}, ${dietOf(f).label}`, famTip(f),
+                on ? () => setGenOpenFor(open ? null : f.family) : () => dispatch({ type: "select", family: f.family }))}>
+              <span className={s.name}>{sil(f.phylopic?.svg)}<span className={s.nameText}>{f.family}{on && <span className={s.n}><span aria-hidden>{open ? "▾" : "▸"}</span> {fNum(nGen)} genera</span>}</span></span>
+              <span className={s.track} data-track>{bar(f.range_ma, { background: dietOf(f).fill, borderColor: dietOf(f).color }, `${s.bar} ${on ? s.barOn : ""}`)}</span>
             </button>
           );
           if (!on) return famRow;
           const gs = (data.genera[f.family]?.genera ?? []).slice().sort((a, b) => b.range_ma[0] - a.range_ma[0]);
-          const vis = gs.filter((g) => over(g.range_ma)), hid = gs.length - vis.length;
+          const vis = open ? gs.filter((g) => over(g.range_ma)) : [], hid = open ? gs.length - vis.length : 0;
           return (
             // the followed family and its genera, on a soft amber ground
-            <div key={f.family} className={s.followed}>
+            <div key={f.family} className={`${s.followed} ${open ? s.followedOpen : ""}`}>
               {famRow}
               {vis.map((g) => {
                 const me = g.genus === state.genus;
@@ -191,4 +199,70 @@ export function When() {
       </div>
     </section>
   );
+}
+
+/* ---------- the family tree under the bars ---------- */
+
+type TreeNode = { name: string; fam?: Family; children: TreeNode[] };
+const CLADE: Record<LineageKey, string> = { theropoda: "Theropoda", sauropodomorpha: "Sauropodomorpha", ornithischia: "Ornithischia" };
+
+/** A lineage's families as a tree, from the groups on their paths below the lineage; older groups first, so relatives sit together. */
+function familyTree(fams: Family[], key: LineageKey, pathOf: (f: Family) => string[]) {
+  const root: TreeNode = { name: CLADE[key], children: [] };
+  for (const f of fams) {
+    const path = pathOf(f), ix = path.indexOf(CLADE[key]);
+    let n = root;
+    for (const c of ix < 0 ? [] : path.slice(ix + 1, -1)) {
+      let k = n.children.find((q) => q.name === c && !q.fam);
+      if (!k) n.children.push(k = { name: c, children: [] });
+      n = k;
+    }
+    n.children.push({ name: f.family, fam: f, children: [] });
+  }
+  const oldest = (d: HierarchyNode<TreeNode>) => max(d.leaves(), (l) => l.data.fam?.range_ma[0] ?? 0) ?? 0;
+  return hierarchy(root, (d) => d.children).sort((a, b) => oldest(b) - oldest(a));
+}
+
+/** The branches, over the rows' backgrounds and under the bars. Each family's bar is measured, so the lines meet it whatever the
+    rows' heights (the followed family open or not, phones with the bar on a line of its own). */
+function Branches({ tree, x, W, followed, layoutKey }: { tree: HierarchyNode<TreeNode>; x: ScaleLinear<number, number>; W: number; followed: string | null; layoutKey: string }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [ys, setYs] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const svg = ref.current, box = svg?.parentElement;
+    if (!svg || !box) return;
+    const measure = () => {
+      const top = svg.getBoundingClientRect().top, m: Record<string, number> = {};
+      box.querySelectorAll<HTMLElement>("[data-fam]").forEach((row) => {
+        const r = (row.querySelector("[data-track]") ?? row).getBoundingClientRect();
+        m[row.dataset.fam!] = Math.round(r.top + r.height / 2 - top);
+      });
+      setYs((prev) => (JSON.stringify(prev) === JSON.stringify(m) ? prev : m));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [layoutKey]);
+
+  const cx = (m: number) => Math.max(0, Math.min(W, x(m)));
+  const onPath = new Set(tree.leaves().find((l) => l.data.fam?.family === followed)?.ancestors() ?? []);
+  const pos = new Map<HierarchyNode<TreeNode>, [number, number]>();
+  const lines: ReactNode[] = [];
+  tree.eachAfter((nd) => {
+    const f = nd.data.fam;
+    if (f) { pos.set(nd, [f.range_ma[1] < x.domain()[0] && f.range_ma[0] > x.domain()[1] ? cx(f.range_ma[0]) : 0, ys[f.family] ?? 0]); return; }
+    const kids = nd.children ?? [];
+    if (kids.length === 1) { pos.set(nd, pos.get(kids[0])!); return; } // one child: no split to draw
+    const kp = kids.map((k) => pos.get(k)!), px = Math.max(0, (min(kp, (p) => p[0]) ?? 0) - 12), py = mean(kp, (p) => p[1]) ?? 0;
+    pos.set(nd, [px, py]);
+    kids.forEach((k, i) => lines.push(<path key={`${nd.data.name}-${i}`} d={`M${px},${kp[i][1]}H${kp[i][0]}`} className={onPath.has(k) ? s.brOn : s.br} />));
+    lines.push(<path key={`${nd.data.name}-v`} d={`M${px},${min(kp, (p) => p[1])}V${max(kp, (p) => p[1])}`} className={s.br} />);
+    if (onPath.has(nd)) {
+      const ky = min(kids.filter((k) => onPath.has(k)).map((k) => pos.get(k)![1])) ?? py;
+      lines.push(<path key={`${nd.data.name}-on`} d={`M${px},${py}V${ky}`} className={s.brOn} />);
+    }
+    lines.push(<circle key={`${nd.data.name}-o`} cx={px} cy={py} r={2.2} className={onPath.has(nd) ? s.brDotOn : s.brDot} />);
+  });
+  return <svg ref={ref} className={s.branches} width={W} aria-hidden>{Object.keys(ys).length > 0 && lines}</svg>;
 }

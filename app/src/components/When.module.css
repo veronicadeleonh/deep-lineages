@@ -32,7 +32,7 @@
 .extV { border-left: 1.5px dashed var(--extinct); opacity: .8; }
 .nowV { border-left: 2px solid var(--cursor); translate: -1px 0; }
 
-.lineage { margin-top: var(--space-2-5); }
+.lineage { position: relative; margin-top: var(--space-2-5); }
 .linTitle { margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-3); }
 .linTitle button { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; padding: var(--space-1) 0; cursor: pointer; }
 .linTitle button:hover { color: var(--accent-text); }
@@ -51,14 +51,26 @@
 .faint { opacity: .3; }
 .on .name { color: var(--text); font-weight: var(--fw-bold); font-size: var(--fs-md); }
 .on .sil { opacity: 1; }
-.n { font-weight: var(--fw-regular); color: var(--text-3); font-size: var(--fs-sm); }
+.nameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the followed family's genera count, on a line under its name (it opens and folds them) */
+.n { display: block; font-weight: var(--fw-regular); color: var(--text-3); font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.on { padding: var(--space-1) 0; }
 .track { position: relative; height: 100%; min-height: 26px; }
-.bar { position: absolute; top: 50%; height: 8px; translate: 0 -50%; border-radius: var(--radius-full); border: var(--border-thin) solid transparent; }
+.bar { position: absolute; z-index: 2; top: 50%; height: 8px; translate: 0 -50%; border-radius: var(--radius-full); border: var(--border-thin) solid transparent; }
 .barOn { height: 11px; }
 .gBar { height: 7px; }
 
+/* the family tree: over the rows' backgrounds, under the bars (z-index 2); the way to the followed family in amber */
+.branches { position: absolute; z-index: 1; top: 0; left: var(--left); height: 100%; overflow: visible; pointer-events: none; }
+.br, .brOn { fill: none; }
+.br { stroke: var(--text-3); stroke-width: 1; opacity: .45; }
+.brOn { stroke: var(--cursor); stroke-width: 1.6; opacity: .9; }
+.brDot { fill: var(--text-3); opacity: .6; }
+.brDotOn { fill: var(--cursor); }
+
 /* the followed family and its genera, on a soft amber ground */
-.followed { background: var(--accent-soft); border-radius: var(--radius-md); padding: var(--space-0-5) 0 var(--space-1-5); margin: var(--space-0-5) 0; }
+.followed { background: var(--accent-soft); border-radius: var(--radius-md); padding: var(--space-0-5) 0; margin: var(--space-0-5) 0; }
+.followedOpen { padding-bottom: var(--space-1-5); }
 .genus { min-height: 22px; }
 .genus .track { min-height: 22px; }
 .genus .name { padding-left: var(--space-3-5); font-size: var(--fs-sm); }
@@ -82,4 +94,5 @@
   .foldLine { grid-template-columns: minmax(0, 1fr); }
   .foldLine > span:first-child { display: none; }
   .more { margin-left: var(--space-2); }
+  .branches { display: none; } /* the names sit over the bars here: branches would cross them */
 }

@@ -1,0 +1,57 @@
+/* Relatives: the circle fills its card; its key sits above it in one line, like a map's legend */
+.card { padding: var(--space-4) var(--space-4) var(--space-3); }
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.key i { display: inline-block; width: 9px; height: 9px; border-radius: var(--radius-full); margin-right: var(--space-1); vertical-align: -1px; }
+.keyTitle { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-3); }
+.keyTitle ~ .keyTitle { margin-left: var(--space-4); }
+
+/* the crumbs: a fixed height for them and the note, so the card keeps its size as you go in and out */
+.crumbs { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: var(--space-1) var(--space-1-5); height: 72px; overflow: hidden; margin-top: var(--space-3); font-size: var(--fs-sm); color: var(--text-3); }
+.crumbLine { display: contents; }
+.crumb { display: inline-flex; align-items: baseline; gap: var(--space-1-5); }
+.crumbs button { font: inherit; color: var(--text-2); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.crumbs button:hover { color: var(--accent-text); }
+.crumbs b { color: var(--text); }
+/* the crumbs on the followed dinosaur's way: amber, each with the way's dot */
+.crumbs .way { color: var(--accent-text); text-decoration-color: color-mix(in srgb, var(--accent-text) 45%, transparent); }
+.crumbs .way::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--cursor); margin-right: var(--space-1); vertical-align: .12em; }
+.crumbs button.way:hover { color: var(--text); }
+.note { flex-basis: 100%; color: var(--text-2); font-style: italic; }
+
+/* the same white below the circle as above it (the crumbs keep a fixed height, so the circle sits lower than the card's top) */
+.fig { margin-top: var(--space-1); padding-bottom: 52px; }
+.svg { display: block; overflow: visible; }
+.line { fill: none; stroke: var(--line); stroke-width: 1; }
+.genLine { fill: none; stroke: var(--line); stroke-width: .6; }
+.wayLine { fill: none; stroke: var(--cursor); stroke-width: 2.5; }
+.ring { opacity: .6; }
+.ringOn, .ring.zoom:hover { opacity: 1; }
+.zoom { cursor: zoom-in; }
+.dot { cursor: pointer; }
+.dot:hover { stroke: var(--text); stroke-width: 1.5; }
+.dotOn { stroke: var(--surface); stroke-width: 2; }
+.famName, .genName { fill: var(--text-2); font-size: var(--fs-xs); }
+.genName { font-style: italic; cursor: pointer; }
+.famName:hover, .genName:hover { fill: var(--accent-text); }
+.nameOn { fill: var(--accent-text); font-weight: var(--fw-bold); }
+.linName { font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; fill: var(--text-3); }
+.linName:hover { fill: var(--accent-text); }
+.wayDot { cursor: zoom-in; }
+.wayDotMark { fill: var(--cursor); stroke: var(--surface); stroke-width: 1.5; transition: r var(--dur-fast); }
+.wayDot:hover .wayDotMark, .wayDot:focus-visible .wayDotMark { r: 6; }
+.centre { fill: var(--surface); stroke: var(--line); }
+.centreName { font-size: var(--fs-md); font-weight: var(--fw-bold); fill: var(--text); }
+.svg [role="button"]:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+
+/* phones: the crumbs are one line that scrolls sideways (it opens at its end); the note on a line of its own */
+@media (max-width: 760px) {
+  .card { padding: var(--space-3); }
+  .crumbs { display: block; height: auto; }
+  .crumbLine { display: block; white-space: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .crumb { margin-right: var(--space-1-5); }
+  .note { display: block; height: 20px; overflow: hidden; }
+  .fig { padding-bottom: var(--space-3-5); }
+  .famName { font-size: var(--fs-2xs); }
+  .genName { font-size: var(--fs-2xs); }
+  .centreName { font-size: var(--fs-sm); }
+}

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefOb
 import { ChapterBar, type ChapterLink } from "./components/ChapterBar";
 import { FamilyPanel } from "./components/FamilyPanel";
 import { When } from "./components/When";
-import { TreeCard } from "./components/TreeView";
+import { Relatives } from "./components/Relatives";
 import { FieldGuide } from "./components/FieldGuide";
 import { TooltipProvider } from "./components/Tooltip";
 import { About } from "./components/About";
@@ -144,7 +144,8 @@ function Layout() {
     <main id="content" tabIndex={-1} className={s.layout}>
       <div className={s.chapters}>
         <Chapter id="ch-when" title={fam ? `When did ${g ? "it" : "they"} live?` : "When did they live?"} line={whenLine(data, fam, g)}><When /></Chapter>
-        <Chapter id="ch-relatives" title={fam ? "Who are its relatives?" : "How are they related?"} line={relativesLine(data, fam, g)} tall><TreeCard /></Chapter>
+        <Chapter id="ch-relatives" title={fam ? "Who are its relatives?" : "How are they related?"} line={relativesLine(data, fam, g)}
+          hint={`Every genus, from Dinosauria at the centre out through its groups and family${fam ? `; the way to ${g?.genus ?? fam.family} is in amber` : ""}. Click a lineage, a family${fam ? " or a group on the amber way" : ""} to go in, the names above the circle to go back out. Click a genus to follow it.`}><Relatives /></Chapter>
         <Chapter id="ch-where" title={fam ? "Where was it found?" : "What lived where?"} line={whereLine(fam, g)} tall><FieldGuide /></Chapter>
       </div>
     </main>
@@ -175,7 +176,7 @@ function Profile({ folded, setFolded }: { folded: boolean; setFolded: (f: boolea
 }
 
 /** A chapter of the deep dive: a labelled section (screen readers can jump between them), focusable as a skip target. */
-function Chapter({ id, title, line, tall, scroll, children }: { id: string; title: string; line: string; tall?: boolean; scroll?: boolean; children: ReactNode }) {
+function Chapter({ id, title, line, hint, tall, scroll, children }: { id: string; title: string; line: string; hint?: string; tall?: boolean; scroll?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const on = useOnScreen(ref);
   return (
@@ -185,6 +186,8 @@ function Chapter({ id, title, line, tall, scroll, children }: { id: string; titl
         <span className={s.chapterAsk}>{title}</span>
         <span className={s.chapterLine}>{line}</span>
       </h2>
+      {/* how to read and use the chapter, under its title */}
+      {hint && <p className={s.chapterHint}>{hint}</p>}
       {/* every chapter is a screen tall; the tree and the map are drawn to that size, the timeline scrolls inside it */}
       <div className={`${tall ? s.chapterTall : ""} ${scroll ? s.chapterScroll : ""}`}><FreezeStore frozen={!on}>{children}</FreezeStore></div>
     </section>

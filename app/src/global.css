@@ -97,6 +97,8 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-10: 40px;
+  /* the page's side margins: 4% of the window, never under 16px (and clear of a phone's notch) */
+  --gutter: max(4vw, var(--space-4), env(safe-area-inset-left, 0px));
   /* border widths (also used for selection rings drawn with box-shadow) */
   --border-thin: 1px;
   --border-thick: 1.5px;

@@ -2,14 +2,16 @@
 .bar {
   position: sticky; top: 0; z-index: var(--z-popover);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-6);
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--gutter);
   background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(6px);
   border-bottom: var(--border-thin) solid var(--line);
 }
-.id { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--fs-lg); }
+/* fixed widths, so the bar doesn't shift when the name or the time changes; room for the longest names */
+.id { display: flex; align-items: center; gap: var(--space-2); flex: none; width: 310px; min-width: 0; font-size: var(--fs-lg); }
+.id b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sil { width: 46px; height: 22px; flex: none; background: var(--text); -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
 .none { color: var(--text-3); font-size: var(--fs-md); }
-.t { font-size: var(--fs-md); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.t { flex: none; width: 56px; text-align: right; font-size: var(--fs-md); color: var(--text-2); font-variant-numeric: tabular-nums; }
 
 /* the period line: a slider */
 .line { position: relative; width: min(380px, 30vw); height: 26px; cursor: ew-resize; touch-action: none; border-radius: var(--radius-xs); }
@@ -29,7 +31,8 @@
 .index a[aria-current] { color: var(--text); border-bottom-color: var(--cursor); }
 
 @media (max-width: 960px) {
-  .bar { padding: var(--space-2) var(--space-4); }
+  .bar { padding: var(--space-2) var(--gutter); }
+  .id { flex: 1; width: auto; }
   .line { width: 100%; order: 3; }
   .find { order: 4; flex: 1; }
   .find input { width: 100%; }

@@ -1,6 +1,6 @@
 .top {
   display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; row-gap: var(--space-1-5);
-  padding: var(--space-4) var(--space-6) var(--space-3);
+  padding: var(--space-4) var(--gutter) var(--space-3);
 }
 .top h1 { margin: 0; }
 .eyebrow { margin: 0; color: var(--text-3); font-size: var(--fs-sm); letter-spacing: var(--tracking-wide); text-transform: uppercase; }
@@ -9,14 +9,14 @@
 .home:hover b { color: var(--accent-text); }
 .hint { margin: 0; color: var(--text-3); font-size: var(--fs-sm); min-height: 20px; }
 
-.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: 0 var(--space-6) var(--space-6); align-items: start; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: 0 var(--space-6) var(--space-6) var(--gutter); align-items: start; }
 /* the page: the cover, the bar and the chapters in the left column; the profile in the right one, beside all of them.
    The dark band behind the cover runs the full width, so the profile floats on the night at the top */
 .page { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; position: relative; isolation: isolate; }
 .page::before { content: ""; position: absolute; inset: 0 0 auto 0; height: max(100vh, 600px); height: max(100dvh, 600px); background: var(--stage-dark); z-index: -1; }
 .page > * { grid-column: 1; }
-.withPanel { grid-template-columns: minmax(0, 1fr) 400px; column-gap: var(--space-4); padding-right: var(--space-6); }
-.withRail { grid-template-columns: minmax(0, 1fr) 44px; column-gap: var(--space-4); padding-right: var(--space-6); }
+.withPanel { grid-template-columns: minmax(0, 1fr) 400px; column-gap: var(--space-4); padding-right: var(--gutter); }
+.withRail { grid-template-columns: minmax(0, 1fr) 44px; column-gap: var(--space-4); padding-right: var(--gutter); }
 .page > .panelCol, .page > .rail { grid-column: 2; grid-row: 1 / span 4; margin-top: var(--space-4); }
 /* the profile column, with a tab on its left edge to fold it */
 .panelCol { position: sticky; top: 16px; min-width: 0; } /* the bar sits in the left column only, so nothing covers it */
@@ -41,7 +41,7 @@
 /* the cover: the first screen, dark (.theme-dark on it alone); the page below stays light, with a clean edge */
 .coverBand { height: 100vh; height: 100dvh; min-height: 600px; display: flex; flex-direction: column; background: var(--surface); color: var(--text); }
 .coverBand:focus { outline: none; }
-.coverMain { flex: 1; min-height: 0; padding: 0 var(--space-6) var(--space-4); }
+.coverMain { flex: 1; min-height: 0; padding: 0 var(--space-6) var(--space-4) var(--gutter); }
 /* the deep dive: one chapter under the other */
 .chapters { display: grid; gap: var(--space-10); min-width: 0; padding-top: var(--space-8); }
 .chapter { min-width: 0; scroll-margin-top: calc(var(--bar-h, 0px) + var(--space-4)); } /* lands just under the bar */
@@ -50,6 +50,7 @@
 .chapterTitle { margin: 0 0 var(--space-3-5); display: grid; gap: var(--space-0-5); }
 .chapterAsk { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--accent-text); }
 .chapterLine { font-size: var(--fs-2xl); font-weight: var(--fw-bold); letter-spacing: var(--tracking-tight); line-height: var(--lh-tight); color: var(--text); max-width: 46ch; }
+.chapterHint { margin: calc(-1 * var(--space-1-5)) 0 var(--space-3); max-width: 72ch; font-size: var(--fs-base); color: var(--text-2); }
 .chapterTall { height: clamp(560px, calc(100dvh - var(--bar-h, 0px) - 150px), 900px); } /* a screen under the bar, title included */
 /* the timeline is longer than a screen: its card scrolls on its own (its sticky deck stays at the top of the card) */
 .chapterScroll > :global(.card) { height: 100%; overflow-y: auto; }
@@ -64,7 +65,7 @@
 
 @media (max-width: 700px) {
   .coverBand { height: auto; min-height: 100dvh; } /* phones: the cover grows with its content (as the old full-screen view did) */
-  .coverMain { padding: 0 var(--space-4) var(--space-4); }
+  .coverMain { padding: 0 var(--gutter) var(--space-4); }
   .footer { position: static; display: block; white-space: normal; text-align: center; padding: 0 var(--space-4) var(--space-4); background: none; }
 }
 
@@ -78,7 +79,7 @@
 @media (max-width: 1279px) and (min-width: 1201px) { .withPanel { grid-template-columns: minmax(0, 1fr) 320px; } }
 
 @media (max-width: 960px) {
-  .layout { padding: 0 var(--space-4) var(--space-4); }
+  .layout { padding: 0 var(--gutter) var(--space-4); }
   .withPanel, .withRail { grid-template-columns: minmax(0, 1fr); padding-right: 0; }
   .page > .panelCol, .page > .rail { grid-column: 1; grid-row: auto; margin-top: 0; }
   .page::before { content: none; }
@@ -90,7 +91,7 @@
     border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-lg-up); animation: sheetUp var(--dur-base) var(--ease-out);
   }
   @keyframes sheetUp { from { transform: translateY(24px); opacity: 0; } }
-  .top { padding: var(--space-4) var(--space-4) var(--space-2-5); }
+  .top { padding: var(--space-4) var(--gutter) var(--space-2-5); }
   .top { grid-template-columns: minmax(0, 1fr); }
   .top h1 { font-size: var(--fs-2xl); }
 }
