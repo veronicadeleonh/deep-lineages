@@ -15,7 +15,6 @@
 .line { position: relative; width: min(380px, 30vw); height: 26px; cursor: ew-resize; touch-action: none; border-radius: var(--radius-xs); }
 .line svg { display: block; }
 .label { fill: var(--gray-0); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
-.labelDark { fill: var(--gray-900); font-size: var(--fs-xs); font-weight: var(--fw-semibold); } /* the Triassic's lighter violet takes dark text */
 .now { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px solid var(--cursor); translate: -1px 0; pointer-events: none; }
 
 .find input {

@@ -95,7 +95,7 @@ function PeriodLine({ t, label, onT, periods }: { t: number; label: string; onT:
           return (
             <g key={p.name}>
               <rect x={a} y={0} width={w} height={26} fill={periodFill(p.name)} />
-              {w > 46 && <text x={a + 4} y={17} className={p.name.includes("Triassic") ? s.labelDark : s.label}>{short(p.name)}</text>}
+              {w > 46 && <text x={a + 4} y={17} className={s.label}>{short(p.name)}</text>}
             </g>
           );
         })}

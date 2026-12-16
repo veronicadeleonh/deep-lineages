@@ -9,7 +9,7 @@ import Globe, { type GlobeMethods } from "react-globe.gl";
 import { MeshBasicMaterial } from "three";
 import { TIME, dietOf } from "../constants";
 import { loadSnapshot, silhouetteUrl, type Snapshot } from "../data";
-import { fMa, fNum } from "../format";
+import { fMa } from "../format";
 import { durationOf, reducedMotion, useSize } from "../hooks";
 import type { AppData, Family, Genus } from "../types";
 import { useStore } from "../state";
@@ -51,23 +51,30 @@ export function Cover() {
   const around = useMemo(() => dinos.filter(({ g }) => g.range_ma[0] >= tKey && g.range_ma[1] <= tKey)
     .sort((a, b) => b.g.n - a.g.n), [dinos, tKey]);
 
-  /* ---------- the card: the followed genus (chosen here or in any view), if it is one of ours ---------- */
+  /* ---------- the followed genus (chosen here or in any view), if it is one of ours: its fossils light up on the globe ---------- */
   const picked = useMemo(() => (state.genus ? dinos.find((d) => d.g.genus === state.genus && d.f.family === state.selected) ?? null : null),
     [dinos, state.genus, state.selected]);
   const setPicked = (d: Dino | null) => dispatch(d ? { type: "genus", family: d.f.family, genus: d.g.genus } : { type: "select", family: null });
   const open = (d: Dino) => setPicked(d);
-  const idx = picked ? around.findIndex((d) => d.g.genus === picked.g.genus) : -1;
-  const browse = (step: number) => {
-    if (!around.length) return;
-    const i = idx < 0 ? 0 : (idx + step + around.length) % around.length;
-    setPicked(around[i]);
-  };
 
+  /* only the best known at first (a crowded moment has 160+): the rest behind "+ N more"; the followed one always shows */
+  const [all, setAll] = useState(false);
+  const narrow = useMediaQuery("(max-width: 600px)");
+  const cap = narrow ? 6 : 14;
+  const shown = useMemo(() => {
+    if (all) return around;
+    const first = around.slice(0, cap);
+    return picked && !first.some((d) => d.g.genus === picked.g.genus) && around.some((d) => d.g.genus === picked.g.genus) ? [...first, picked] : first;
+  }, [all, around, cap, picked]);
   const ma = fMa(Math.round(t));
   const epoch = data.periods.find((p) => p.start >= t && p.end <= t)?.name ?? "";
   const stage = useRef<HTMLDivElement>(null);
   const [SW, SH] = useSize(stage, [1200, 600]);
-  const globeSize = Math.max(200, Math.min(SW - 32, SH - 16));
+  // on a phone the dots' key gets its own room under the globe (the stage's bottom padding), and the globe is centred
+  // in the space above it, between the text and the key
+  const phone = useMediaQuery("(max-width: 700px)");
+  const keyRoom = phone ? 72 : 0;
+  const globeSize = Math.max(200, Math.min(SW - 32, SH - 16 - keyRoom));
 
   return (
     <div className={s.cover} data-cover>
@@ -75,10 +82,7 @@ export function Cover() {
         <Stars />
         <CoverGlobe data={data} t={t} size={globeSize} picked={picked} dinos={dinos} onOpen={open} />
 
-        {picked && (
-          <Card d={picked} n={around.length} i={idx} onBrowse={browse} onClose={() => setPicked(null)}
-            onDive={() => dispatch({ type: "mode", mode: "guide" })} />
-        )}
+        {/* the chosen dinosaur's profile is the app's own, on the right beside the cover (no card of its own here) */}
       </div>
 
       {/* the dinosaurs of this moment: pick one */}
@@ -88,7 +92,7 @@ export function Cover() {
           ? <p className={s.none}>No dinosaur fossils from this moment yet. Move along the timeline.</p>
           : (
             <ul className={s.row}>
-              {around.map((d) => (
+              {shown.map((d) => (
                 <li key={d.g.genus}>
                   <button type="button" className={s.dino} aria-pressed={picked?.g.genus === d.g.genus} onClick={() => open(d)}>
                     <Sil d={d} className={s.dinoSil} />
@@ -96,6 +100,11 @@ export function Cover() {
                   </button>
                 </li>
               ))}
+              {around.length > cap && (
+                <li><button type="button" className={s.more} aria-expanded={all} onClick={() => setAll((v) => !v)}>
+                  {all ? "Fewer" : `+ ${around.length - shown.length} more`}
+                </button></li>
+              )}
             </ul>
           )}
       </section>
@@ -187,57 +196,18 @@ function Track({ data, t, onChange, epoch }: { data: AppData; t: number; onChang
   );
 }
 
-/* ---------- the card of one dinosaur ---------- */
-function Card({ d, n, i, onBrowse, onClose, onDive }: { d: Dino; n: number; i: number; onBrowse: (step: number) => void; onClose: () => void; onDive: () => void }) {
-  const head = useRef<HTMLHeadingElement>(null);
-  // a new dinosaur moves the focus to its card, but only while you're on the cover: a pick made in the chapters below
-  // (the bar's search, the timeline) keeps the focus there, and the page doesn't jump back up to the cover
-  useEffect(() => {
-    const at = document.activeElement;
-    if (!at || at === document.body || at.closest("[data-cover]")) head.current?.focus({ preventScroll: true });
-  }, [d.g.genus]); // eslint-disable-line react-hooks/exhaustive-deps -- the dinosaur, not the object (rebuilt every render)
-  const diet = dietOf(d.f);
-  const [a, b] = d.g.range_ma;
-  const where = Object.entries(d.g.continents).sort((p, q) => q[1] - p[1]).map(([c]) => c).join(", ");
-  const extract = d.g.wikipedia?.extract;
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") onClose();
-    if (e.key === "ArrowRight") onBrowse(1);
-    if (e.key === "ArrowLeft") onBrowse(-1);
-  };
-  return (
-    <article className={s.card} aria-labelledby="dino-name" onKeyDown={onKey}>
-      <button type="button" className={s.close} onClick={onClose} aria-label="Close">×</button>
-      <Sil d={d} className={s.cardSil} />
-      <h2 id="dino-name" ref={head} tabIndex={-1}>{d.g.genus}</h2>
-      <p className={s.meta}>
-        <span className={`swatch swatch-${diet.key}`} aria-hidden="true" /> {diet.label} · {d.f.family}
-      </p>
-      <dl className={s.facts}>
-        <div><dt>Lived</dt><dd>{fMa(a)}–{fMa(b)} million years ago</dd></div>
-        <div><dt>Fossils</dt><dd>{fNum(d.g.n)}{where && ` · ${where}`}</dd></div>
-      </dl>
-      {extract && <p className={s.extract}>{extract}</p>}
-      {!d.own && <p className={s.silNote}>Silhouette of its family: there is none of {d.g.genus} itself.</p>}
-      {/* the deep dive: the field guide, with this dinosaur still followed */}
-      <button type="button" className={s.deeper} onClick={onDive}>Explore {d.g.genus} in depth →</button>
-      {n > 1 && (
-        <nav className={s.browse} aria-label="Other dinosaurs of this moment">
-          <button type="button" onClick={() => onBrowse(-1)}>‹ Previous</button>
-          <span>{i >= 0 ? `${i + 1} of ${n}` : `${n} at this moment`}</span>
-          <button type="button" onClick={() => onBrowse(1)}>Next ›</button>
-        </nav>
-      )}
-    </article>
-  );
-}
-
-/** A genus's silhouette (its family's, fainter, when it has none of its own). Decorative: the name is next to it. */
 function Sil({ d, className }: { d: Dino; className: string }) {
   return (
     <span aria-hidden="true" className={`${className} ${d.own ? "" : s.faint}`}
       style={d.svg ? { ["--src" as string]: `url("${silhouetteUrl(d.svg)}")` } : undefined} />
   );
+}
+
+/** True while the media query matches. */
+function useMediaQuery(q: string) {
+  const [on, setOn] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q); const f = () => setOn(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, [q]);
+  return on;
 }
 
 /** A sky of small white dots behind the globe: drawn once, scattered by a fixed seed so they never jump. */

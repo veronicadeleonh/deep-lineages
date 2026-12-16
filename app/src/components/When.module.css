@@ -1,0 +1,85 @@
+/* When: a card with the deck (genera on record, periods, stages) over the families. Names and silhouettes sit in a left
+   column (--left); the time axis fills the rest, the same width in the deck and in every row. */
+.card { --left: 200px; padding: var(--space-4) var(--space-4) var(--space-3-5); }
+.head { margin: 0 0 var(--space-2); font-size: var(--fs-md); color: var(--text-2); }
+.head b { color: var(--text); }
+.link { font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+
+.grid { display: grid; grid-template-columns: var(--left) minmax(0, 1fr); }
+.deck { min-width: 0; }
+.deckSvg { display: block; overflow: visible; }
+.drag { cursor: ew-resize; }
+.area { fill: var(--area); stroke: var(--area-edge); stroke-width: 1.2; }
+.zoomable { cursor: zoom-in; }
+.zoomable:hover rect { filter: brightness(.93); }
+/* white on every violet: 3:1 on the Triassic's lighter one (a chosen trade-off, noted for the audit) */
+.perLabel { fill: var(--gray-0); font-size: var(--fs-xs); font-weight: var(--fw-semibold); pointer-events: none; }
+.perNow { text-decoration: underline; }
+.stage { fill-opacity: .3; }
+.stageNow { fill-opacity: .6; stroke: var(--cursor); stroke-width: 1.5; }
+.stageLabel { fill: var(--text-2); font-size: var(--fs-2xs); pointer-events: none; }
+.tick { fill: var(--text-3); font-size: var(--fs-xs); }
+.ext { stroke: var(--extinct); stroke-width: 1.5; stroke-dasharray: 4 3; }
+/* a halo the card's colour, so the name reads over the genera chart */
+.extLabel { fill: var(--extinct); font-size: var(--fs-xs); font-weight: var(--fw-semibold); stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.nowLine { stroke: var(--cursor); stroke-width: 2; }
+.nowDot { fill: var(--cursor); stroke: var(--surface); stroke-width: 1.5; }
+
+/* the rows */
+.rows { position: relative; margin-top: var(--space-2); }
+.overlay { position: absolute; top: 0; bottom: 0; left: var(--left); right: 0; pointer-events: none; z-index: 1; }
+.extV, .nowV { position: absolute; top: 0; bottom: 0; width: 0; }
+.extV { border-left: 1.5px dashed var(--extinct); opacity: .8; }
+.nowV { border-left: 2px solid var(--cursor); translate: -1px 0; }
+
+.lineage { margin-top: var(--space-2-5); }
+.linTitle { margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-3); }
+.linTitle button { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; padding: var(--space-1) 0; cursor: pointer; }
+.linTitle button:hover { color: var(--accent-text); }
+.linMine { color: var(--accent-text); }
+.linCount { font-weight: var(--fw-regular); letter-spacing: 0; text-transform: none; }
+.foldLine { display: grid; grid-template-columns: var(--left) minmax(0, 1fr); height: 14px; margin-bottom: var(--space-2); }
+
+.row {
+  font: inherit; color: var(--text-2); text-align: left; width: 100%; display: grid; grid-template-columns: var(--left) minmax(0, 1fr); align-items: center;
+  min-height: 26px; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+}
+.row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.row:hover .name { color: var(--accent-text); }
+.name { display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sil { flex: none; width: 44px; height: 20px; background: var(--text); -webkit-mask: var(--src) left center / contain no-repeat; mask: var(--src) left center / contain no-repeat; opacity: .75; }
+.faint { opacity: .3; }
+.on .name { color: var(--text); font-weight: var(--fw-bold); font-size: var(--fs-md); }
+.on .sil { opacity: 1; }
+.n { font-weight: var(--fw-regular); color: var(--text-3); font-size: var(--fs-sm); }
+.track { position: relative; height: 100%; min-height: 26px; }
+.bar { position: absolute; top: 50%; height: 8px; translate: 0 -50%; border-radius: var(--radius-full); border: var(--border-thin) solid transparent; }
+.barOn { height: 11px; }
+.gBar { height: 7px; }
+
+/* the followed family and its genera, on a soft amber ground */
+.followed { background: var(--accent-soft); border-radius: var(--radius-md); padding: var(--space-0-5) 0 var(--space-1-5); margin: var(--space-0-5) 0; }
+.genus { min-height: 22px; }
+.genus .track { min-height: 22px; }
+.genus .name { padding-left: var(--space-3-5); font-size: var(--fs-sm); }
+.genus .sil { width: 32px; height: 16px; }
+.me .name { color: var(--accent-text); font-weight: var(--fw-bold); }
+.more { margin: var(--space-1) 0 0 calc(var(--space-3-5) + 38px); font-size: var(--fs-sm); font-style: italic; color: var(--text-3); }
+
+/* phones: no left column. The time axis takes the full width; each row puts its silhouette and name on one line
+   and its bar on a line of its own under it, so the bars are wide enough to read and tap */
+@media (max-width: 700px) {
+  .card { --left: 0px; padding: var(--space-3) var(--space-3) var(--space-3); }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .grid > span:first-child { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 14px; min-height: 0; padding: var(--space-1) 0; }
+  .track, .genus .track { min-height: 14px; }
+  .name { font-size: var(--fs-sm); }
+  .sil { width: 32px; height: 16px; }
+  .genus .sil { width: 24px; height: 12px; }
+  .genus { min-height: 0; }
+  .genus .name { padding-left: var(--space-2); }
+  .foldLine { grid-template-columns: minmax(0, 1fr); }
+  .foldLine > span:first-child { display: none; }
+  .more { margin-left: var(--space-2); }
+}

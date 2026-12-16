@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChapterBar, type ChapterLink } from "./components/ChapterBar";
 import { FamilyPanel } from "./components/FamilyPanel";
-import { TimelineCard } from "./components/Timeline";
+import { When } from "./components/When";
 import { TreeCard } from "./components/TreeView";
 import { FieldGuide } from "./components/FieldGuide";
 import { TooltipProvider } from "./components/Tooltip";
 import { About } from "./components/About";
 import { loadData, silhouetteUrl } from "./data";
 import { fMa } from "./format";
+import { relativesLine, whenLine, whereLine } from "./headlines";
 import { FreezeStore, StoreProvider, useStore } from "./state";
 import type { AppData } from "./types";
 import s from "./App.module.css";
@@ -56,26 +57,6 @@ function useFollowed() {
   return { fam, g };
 }
 
-function Following() {
-  const { dispatch } = useStore();
-  const { fam, g } = useFollowed();
-  const sil = g?.phylopic?.svg ?? fam?.phylopic?.svg;
-  return (
-    <div className={s.following} aria-live="polite">
-      {fam ? (
-        <>
-          <span className={s.followLabel}>Following</span>
-          <span className={s.chip}>
-            {sil && <i className={s.chipSil} style={{ ["--src" as string]: `url("${silhouetteUrl(sil)}")` }} />}
-            {g ? <i>{g.genus}</i> : fam.family}
-            <button onClick={() => dispatch({ type: "select", family: null })} aria-label="Stop following" title="Stop following (Esc)">✕</button>
-          </span>
-          <span className={s.followHint}>in every view</span>
-        </>
-      ) : <span className={s.followHint}>Pick a dinosaur in any view: it follows you to the others</span>}
-    </div>
-  );
-}
 
 /** One page: the cover on top, then a chapter per deep dive. Going to a view scrolls to it. */
 const CHAPTER_ID: Record<(typeof VIEWS)[number]["mode"], string> = { machine: "top", timeline: "ch-when", tree: "ch-relatives", guide: "ch-where" };
@@ -94,11 +75,16 @@ function goToView(mode: (typeof VIEWS)[number]["mode"], focus = false) {
 
 /** The page: the cover (dark, one screen tall), then the chapters (light) with the profile beside them. */
 function Shell() {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const [about, setAbout] = useState(false); // the title opens a compact "about"
+  // the profile can be folded to a thin rail (to give the chapters room) and unfolded again; a new selection unfolds it
+  const [folded, setFolded] = useState(false);
+  useEffect(() => setFolded(false), [state.selected, state.genus]);
+  const open = state.selected != null;
   const start = () => { dispatch({ type: "mode", mode: "machine" }); dispatch({ type: "time", t: 252 }); goToView("machine"); }; // back to the cover, at the start
   return (
-    <div>
+    // one page in two columns: the cover, the bar and the chapters on the left; the profile on the right, beside all of them
+    <div className={`${s.page} ${open ? (folded ? s.withRail : s.withPanel) : ""}`}>
       {/* the cover: dark, the first screen; the page turns light where it ends (a clean edge, no gradient) */}
       <div id="top" tabIndex={-1} className={`theme-dark ${s.coverBand}`}>
         <Header onAbout={() => setAbout(true)} />
@@ -108,6 +94,7 @@ function Shell() {
       </div>
       <ChapterBar chapters={CHAPTERS} onGo={(mode) => goToView(mode, true)} />
       <Layout />
+      {open && <Profile folded={folded} setFolded={setFolded} />}
       {/* credits, always there and quiet, in the corner */}
       <footer className={s.footer}>
         By <a href="https://veronicadeleonh.de/" target="_blank" rel="noopener">Verónica De León Hernández</a>
@@ -129,7 +116,6 @@ function Shell() {
 function Layout() {
   const { data, state, dispatch } = useStore();
   const selected = state.selected != null;
-  const open = selected; // beside the chapters; the cover keeps its own small card
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") dispatch({ type: "select", family: null }); };
@@ -152,46 +138,53 @@ function Layout() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dispatch]);
-  // the profile can be folded to a thin rail (to give the view room) and unfolded again; a new selection unfolds it
-  const [folded, setFolded] = useState(false);
-  useEffect(() => setFolded(false), [state.selected, state.genus]);
-  const fam = state.selected ? data.families.find((f) => f.family === state.selected) : undefined;
-  const sil = (state.genus && data.genera[state.selected ?? ""]?.genera.find((g) => g.genus === state.genus)?.phylopic?.svg) || fam?.phylopic?.svg;
+  const { fam, g } = useFollowed();
   return (
     // id + tabIndex: the target of the "Skip to" link (focus lands here, the next Tab enters the view)
-    <main id="content" tabIndex={-1} className={`${s.layout} ${open ? (folded ? s.withRail : s.withPanel) : ""}`}>
+    <main id="content" tabIndex={-1} className={s.layout}>
       <div className={s.chapters}>
-        <Chapter id="ch-when" title="When did they live?" tall scroll><TimelineCard /></Chapter>
-        <Chapter id="ch-relatives" title="How are they related?" tall><TreeCard /></Chapter>
-        <Chapter id="ch-where" title="What lived where?" tall><FieldGuide /></Chapter>
+        <Chapter id="ch-when" title={fam ? `When did ${g ? "it" : "they"} live?` : "When did they live?"} line={whenLine(data, fam, g)}><When /></Chapter>
+        <Chapter id="ch-relatives" title={fam ? "Who are its relatives?" : "How are they related?"} line={relativesLine(data, fam, g)} tall><TreeCard /></Chapter>
+        <Chapter id="ch-where" title={fam ? "Where was it found?" : "What lived where?"} line={whereLine(fam, g)} tall><FieldGuide /></Chapter>
       </div>
-      {open && folded && (
-        <div className={`${s.rail} segmented vertical`}>
-          <button className={s.railOpen} onClick={() => setFolded(false)} aria-label="Show the profile" title="Show the profile">
-            <span className={s.railChev}>‹</span>
-            {sil && <i className={s.railSil} style={{ ["--src" as string]: `url("${silhouetteUrl(sil)}")` }} />}
-            <span className={s.railName}>{state.genus ? <i>{state.genus}</i> : state.selected}</span>
-          </button>
-          <button className={s.railClose} onClick={() => dispatch({ type: "select", family: null })} aria-label="Clear the selection" title="Clear the selection">✕</button>
-        </div>
-      )}
-      {open && !folded && (
-        <div className={s.panelCol}>
-          <button className={s.fold} onClick={() => setFolded(true)} aria-label="Hide the profile" title="Hide the profile">›</button>
-          <aside className={s.panel}><FamilyPanel /></aside>
-        </div>
-      )}
     </main>
   );
 }
 
+/** The profile of the followed animal, on the right beside the cover and the chapters (a bottom sheet on phones);
+    it folds to a thin rail to give the chapters room. */
+function Profile({ folded, setFolded }: { folded: boolean; setFolded: (f: boolean) => void }) {
+  const { data, state, dispatch } = useStore();
+  const { fam } = useFollowed();
+  const sil = (state.genus && data.genera[state.selected ?? ""]?.genera.find((g) => g.genus === state.genus)?.phylopic?.svg) || fam?.phylopic?.svg;
+  return folded ? (
+    <div className={`${s.rail} segmented vertical`}>
+      <button className={s.railOpen} onClick={() => setFolded(false)} aria-label="Show the profile" title="Show the profile">
+        <span className={s.railChev}>‹</span>
+        {sil && <i className={s.railSil} style={{ ["--src" as string]: `url("${silhouetteUrl(sil)}")` }} />}
+        <span className={s.railName}>{state.genus ? <i>{state.genus}</i> : state.selected}</span>
+      </button>
+      <button className={s.railClose} onClick={() => dispatch({ type: "select", family: null })} aria-label="Clear the selection" title="Clear the selection">✕</button>
+    </div>
+  ) : (
+    <div className={s.panelCol}>
+      <button className={s.fold} onClick={() => setFolded(true)} aria-label="Hide the profile" title="Hide the profile">›</button>
+      <aside className={s.panel}><FamilyPanel /></aside>
+    </div>
+  );
+}
+
 /** A chapter of the deep dive: a labelled section (screen readers can jump between them), focusable as a skip target. */
-function Chapter({ id, title, tall, scroll, children }: { id: string; title: string; tall?: boolean; scroll?: boolean; children: ReactNode }) {
+function Chapter({ id, title, line, tall, scroll, children }: { id: string; title: string; line: string; tall?: boolean; scroll?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const on = useOnScreen(ref);
   return (
     <section ref={ref} id={id} tabIndex={-1} aria-labelledby={`${id}-h`} className={s.chapter}>
-      <h2 id={`${id}-h`} className={s.chapterTitle}>{title}</h2>
+      {/* the question, small in amber, then the answer for the dinosaur you follow, large (both are the heading) */}
+      <h2 id={`${id}-h`} className={s.chapterTitle}>
+        <span className={s.chapterAsk}>{title}</span>
+        <span className={s.chapterLine}>{line}</span>
+      </h2>
       {/* every chapter is a screen tall; the tree and the map are drawn to that size, the timeline scrolls inside it */}
       <div className={`${tall ? s.chapterTall : ""} ${scroll ? s.chapterScroll : ""}`}><FreezeStore frozen={!on}>{children}</FreezeStore></div>
     </section>
@@ -221,7 +214,7 @@ function OnScreen({ target, children }: { target: string; children: (on: boolean
 function Header({ onAbout }: { onAbout: () => void }) {
   const { data, state } = useStore();
   const period = data.periods.find((p) => state.t <= p.start && state.t >= p.end);
-  // a grid: brand / following, time, then the cover's hint
+  // a grid: brand, time, then the cover's hint
   return (
     <header className={s.top}>
       {/* the first stop for the keyboard: straight to the view, past the header (WCAG 2.4.1) */}
@@ -229,7 +222,6 @@ function Header({ onAbout }: { onAbout: () => void }) {
         Skip to the chapters
       </a>
       <p className={s.eyebrow}><button className={s.home} onClick={onAbout} title="About Deep Lineages">🦕 <b>Deep Lineages</b></button><span className={s.tagline}> · dinosaur families of the Mesozoic</span></p>
-      <Following />
       <h1>{fMa(state.t)} Ma {period && <span className={s.period}>· {period.name}</span>}</h1>
       {/* the row is always there (empty in the views without keys), so the header keeps its height in every view */}
       <p className={s.hint}>
