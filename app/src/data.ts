@@ -48,6 +48,8 @@ export async function loadData(): Promise<AppData> {
       genus: r[idx.genus] as string,
       family: (r[idx.family] as string | null) ?? null,
       mid,
+      max: r[idx.max_ma] as number,
+      min: r[idx.min_ma] as number,
       loc: r[idx.loc_id] as number,
       here: fossilsFile.locs[r[idx.loc_id] as number] ?? null,
       pbdb: plng == null ? null : [plng, r[idx.pbdb_paleolat] as number],

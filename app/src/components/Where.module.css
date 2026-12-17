@@ -1,0 +1,80 @@
+/* Where: a white card. The toggle on top; the map on the left with its sites per continent and the key beside it, the
+   same top edge; below, whose fossils were also found in the area. */
+.card { padding: var(--space-4) var(--space-4) var(--space-3-5); }
+.seg { display: inline-flex; margin-bottom: var(--space-3); border: var(--border-thin) solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+.seg button { font: inherit; font-size: var(--fs-md); color: var(--text-2); background: var(--surface); border: 0; padding: var(--space-1-5) var(--space-3); cursor: pointer; }
+.seg button + button { border-left: var(--border-thin) solid var(--line); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+.row { display: grid; grid-template-columns: minmax(0, 760px) minmax(220px, 1fr); gap: var(--space-6); align-items: start; }
+
+/* the map */
+.map { min-width: 0; }
+.map svg { display: block; }
+.ocean { fill: var(--ocean); }
+.land { fill: var(--land); }
+.other { fill: var(--dot); opacity: .45; }
+.mine { fill: var(--globe-pick); stroke: var(--map-ink); stroke-width: 1.2; cursor: zoom-in; }
+.mine:hover { stroke-width: 2.2; }
+.hi { fill: none; stroke: var(--map-ink); stroke-width: 2; pointer-events: none; }
+.zone { fill: color-mix(in srgb, var(--cursor) 14%, transparent); stroke: var(--cursor); stroke-width: 2; stroke-dasharray: 5 3; }
+.zoneName { font-size: var(--fs-sm); font-weight: var(--fw-bold); fill: var(--accent-text); stroke: var(--surface); stroke-width: 4px; paint-order: stroke; }
+.landName { font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps-wide); text-transform: uppercase; fill: var(--text-2); opacity: .7; stroke: var(--land); stroke-width: 3px; paint-order: stroke; pointer-events: none; }
+
+/* beside the map: the same left edge for every line; small caps titles, like the other keys */
+.side { display: grid; align-content: start; font-size: var(--fs-base); color: var(--text-2); }
+.label { margin: 0 0 var(--space-1); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-3); }
+.big { margin: 0 0 var(--space-2); }
+.big b { font-size: var(--fs-2xl); color: var(--text); margin-right: var(--space-0-5); }
+.conts { list-style: none; margin: 0 0 var(--space-4); padding: 0; border-top: var(--border-thin) solid var(--line); }
+.conts li { border-bottom: var(--border-thin) solid var(--line); }
+.conts button { font: inherit; width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding: var(--space-2) 0; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; }
+.conts small { display: block; font-size: var(--fs-sm); color: var(--text-3); }
+.conts button:hover { color: var(--accent-text); }
+.conts button[aria-pressed="true"] { color: var(--accent-text); font-weight: var(--fw-bold); }
+.n { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.key { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-1-5); font-size: var(--fs-md); }
+.key li { display: flex; align-items: baseline; }
+.key i { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-full); margin-right: var(--space-2); translate: 0 1px; }
+.swMine { background: var(--globe-pick); box-shadow: 0 0 0 1.2px var(--map-ink); }
+.swOther { background: var(--dot); opacity: .6; }
+.swZone { background: color-mix(in srgb, var(--cursor) 15%, transparent); box-shadow: 0 0 0 1.2px var(--cursor); }
+.note { margin: var(--space-1-5) 0 0; font-size: var(--fs-md); color: var(--text-2); }
+.side .note { margin: 0 0 var(--space-2); }
+
+/* whose fossils were also found: one row per genus, its bar from its oldest to its youngest fossil in the area;
+   its time in a soft amber band, the bar's time an amber line */
+.guide { --wl: 220px; margin-top: var(--space-5); padding-top: var(--space-3-5); border-top: var(--border-thin) solid var(--line); }
+.guideTitle { margin: 0 0 var(--space-0-5); font-size: var(--fs-lg); color: var(--text); }
+.sub { margin: 0 0 var(--space-2-5); font-size: var(--fs-base); color: var(--text-2); }
+.sub b { color: var(--text); }
+.link { font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.axis, .gRow { display: grid; grid-template-columns: var(--wl) minmax(0, 1fr); align-items: center; }
+.axis { height: 18px; margin-top: var(--space-5); font-size: var(--fs-xs); color: var(--text-3); }
+.axis i { position: absolute; translate: -50% 0; font-style: normal; }
+.unit { position: absolute; right: 0; top: -16px; font-weight: var(--fw-regular); }
+.track { position: relative; height: 100%; }
+.rows { position: relative; }
+.band, .now { position: absolute; top: 0; bottom: 0; pointer-events: none; left: calc(var(--wl) + (100% - var(--wl)) * var(--a)); }
+.band { width: calc((100% - var(--wl)) * var(--w)); background: color-mix(in srgb, var(--cursor) 12%, transparent); border-inline: 1px dashed var(--cursor); }
+.now { width: 0; border-left: 2px solid var(--cursor); z-index: 1; }
+.gRow { font: inherit; width: 100%; min-height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); cursor: pointer; text-align: left; position: relative; }
+.gRow:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.gRow:hover .name > i:not(.sil) { color: var(--accent-text); }
+.name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; white-space: nowrap; overflow: hidden; font-size: var(--fs-md); }
+.name small { font-size: var(--fs-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+.sil { flex: none; width: 36px; height: 18px; background: var(--text); -webkit-mask: var(--src) left center / contain no-repeat; mask: var(--src) left center / contain no-repeat; opacity: .75; }
+.faint { opacity: .3; }
+.me .name > i:not(.sil) { color: var(--accent-text); font-weight: var(--fw-bold); }
+.apart { opacity: .55; }
+.apart.alive { opacity: 1; }
+.bar { position: absolute; top: 50%; height: 8px; translate: 0 -50%; border-radius: var(--radius-full); border: var(--border-thin) solid transparent; z-index: 2; }
+.alive .bar { box-shadow: 0 0 0 1.5px var(--text); }
+.more { display: block; margin: var(--space-2) 0 0 44px; font-size: var(--fs-md); }
+
+@media (max-width: 900px) { .row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .card { padding: var(--space-3); }
+  .guide { --wl: 130px; }
+  .name small { display: none; }
+}
