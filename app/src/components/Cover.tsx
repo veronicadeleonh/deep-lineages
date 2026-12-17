@@ -101,7 +101,7 @@ export function Cover() {
               {shown.map((d) => (
                 <li key={d.g.genus}>
                   <button type="button" className={s.dino} aria-pressed={picked?.g.genus === d.g.genus} onClick={() => open(d)}>
-                    {/* its diet (its family's): a mark on the left, named for screen readers */}
+                    {/* its diet (its family's): a mark before the silhouette, named for screen readers */}
                     <i className={`swatch swatch-${dietOf(d.f).key}`} aria-hidden />
                     <Sil d={d} className={s.dinoSil} />
                     <span>{d.g.genus}</span><span className="sr-only">, {dietOf(d.f).label.toLowerCase()}</span>
@@ -205,9 +205,10 @@ function Track({ data, t, onChange, epoch }: { data: AppData; t: number; onChang
 }
 
 function Sil({ d, className }: { d: Dino; className: string }) {
+  if (!d.svg) return null; // no silhouette: no empty space either
   return (
     <span aria-hidden="true" className={`${className} ${d.own ? "" : s.faint}`}
-      style={d.svg ? { ["--src" as string]: `url("${silhouetteUrl(d.svg)}")` } : undefined} />
+      style={{ ["--src" as string]: `url("${silhouetteUrl(d.svg)}")` }} />
   );
 }
 
