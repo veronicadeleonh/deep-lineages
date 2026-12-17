@@ -76,6 +76,9 @@
 .genus .name { padding-left: var(--space-3-5); font-size: var(--fs-sm); }
 .genus .sil { width: 32px; height: 16px; }
 .me .name { color: var(--accent-text); font-weight: var(--fw-bold); }
+/* "Show all 62 genera" / "Show fewer": a text link under the genera, lined up with their names */
+.moreBtn { display: block; margin: var(--space-1) 0 0 calc(var(--space-3-5) + 38px); padding: var(--space-0-5) 0; font: inherit; font-size: var(--fs-sm); color: var(--accent-text); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.moreBtn:hover { color: var(--text); }
 .more { margin: var(--space-1) 0 0 calc(var(--space-3-5) + 38px); font-size: var(--fs-sm); font-style: italic; color: var(--text-3); }
 
 /* phones: no left column. The time axis takes the full width; each row puts its silhouette and name on one line
@@ -93,6 +96,6 @@
   .genus .name { padding-left: var(--space-2); }
   .foldLine { grid-template-columns: minmax(0, 1fr); }
   .foldLine > span:first-child { display: none; }
-  .more { margin-left: var(--space-2); }
+  .more, .moreBtn { margin-left: var(--space-2); }
   .branches { display: none; } /* the names sit over the bars here: branches would cross them */
 }

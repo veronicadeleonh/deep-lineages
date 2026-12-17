@@ -19,6 +19,8 @@ const FULL: Range = [252, 66];
 const periodFill = (name: string) => name.includes("Triassic") ? "var(--period-tri)" : name.includes("Jurassic") ? "var(--period-jur)" : "var(--period-cre)";
 const short = (name: string) => name.replace("Middle", "Mid").replace("Triassic", "Tri.").replace("Jurassic", "Jur.").replace("Cretaceous", "Cret.");
 const CH = 70, BH = 20, SH = 16; // deck: genera chart, periods, stages
+const FEW = 5; // genera shown at first when a genus is followed
+type GenView = "closed" | "some" | "all";
 
 export function When() {
   const { data, state, dispatch } = useStore();
@@ -28,7 +30,11 @@ export function When() {
   const [dom, setDom] = useState<Range>(FULL);
   const [zoomName, setZoomName] = useState<string | null>(null);
   const [openLin, setOpenLin] = useState<Set<LineageKey>>(new Set());
-  const [genOpenFor, setGenOpenFor] = useState<string | null>(null); // a new family starts with its genera folded
+  // the followed family's genera: folded; a few (the followed genus and its neighbours); or all. A followed genus opens its
+  // family on a few, a followed family starts folded. Kept per family, so following another one starts afresh.
+  const [genView, setGenView] = useState<{ fam: string | null; view: GenView }>({ fam: null, view: "closed" });
+  const gv: GenView = genView.fam === state.selected ? genView.view : state.genus ? "some" : "closed";
+  const setGv = (view: GenView) => setGenView({ fam: state.selected, view });
   const t = state.t;
 
   const fam = state.selected ? data.families.find((f) => f.family === state.selected) : undefined;
@@ -59,7 +65,7 @@ export function When() {
     <>{f.phylopic?.svg && <img className="sil" src={silhouetteUrl(f.phylopic.svg)} alt="" />}
       <b>{f.family}</b><br /><span>Fossil record {fRange(f.range_ma)}</span><br />
       <span>{fNum(data.genera[f.family]?.genera.length ?? f.n_genera)} genera · {dietOf(f).label.toLowerCase()}</span><br />
-      <span>{f.family !== state.selected ? "Click to follow it" : genOpenFor === f.family ? "You're following it · click to fold its genera" : "You're following it · click to show its genera"}</span></>
+      <span>{f.family !== state.selected ? "Click to follow it" : gv !== "closed" ? "You're following it · click to fold its genera" : "You're following it · click to show its genera"}</span></>
   );
   const genTip = (f: Family, g: Genus) => (
     <>{(g.phylopic?.svg ?? f.phylopic?.svg) && <img className="sil" src={silhouetteUrl((g.phylopic?.svg ?? f.phylopic?.svg)!)} alt="" style={g.phylopic ? undefined : { opacity: .45 }} />}
@@ -86,7 +92,7 @@ export function When() {
     const shown = tree.leaves().map((l) => l.data.fam!);
     return (
       <div key={gr.key} className={s.lineage}>
-        {!folded && shown.length > 0 && <Branches tree={tree} x={x} W={W} followed={state.selected} layoutKey={`${shown.map((f) => f.family).join()}|${genOpenFor}|${W}`} />}
+        {!folded && shown.length > 0 && <Branches tree={tree} x={x} W={W} followed={state.selected} layoutKey={`${shown.map((f) => f.family).join()}|${gv}|${state.genus}|${W}`} />}
         {mine ? <h3 className={`${s.linTitle} ${s.linMine}`}>{gr.label}</h3> : (
           <h3 className={s.linTitle}>
             <button aria-expanded={!folded} onClick={toggle}>
@@ -101,20 +107,24 @@ export function When() {
             {fams.map((f) => <span key={f.family}>{bar(f.range_ma, { background: dietOf(f).fill, borderColor: dietOf(f).color, opacity: .5 }, s.bar)}</span>)}
           </span></div>
         ) : shown.length ? shown.map((f) => {
-          const on = f.family === state.selected, open = on && genOpenFor === f.family;
+          const on = f.family === state.selected, open = on && gv !== "closed";
           const nGen = data.genera[f.family]?.genera.length ?? 0;
           const famRow = (
             // the followed family's row opens and folds its genera; any other row follows its family
             <button key={f.family} data-fam={f.family} className={`${s.row} ${on ? s.on : ""}`} aria-expanded={on ? open : undefined}
               {...rowProps(on ? `${f.family}: ${open ? "fold" : "show"} its ${nGen} genera` : `${f.family}, ${fRange(f.range_ma)}, ${dietOf(f).label}`, famTip(f),
-                on ? () => setGenOpenFor(open ? null : f.family) : () => dispatch({ type: "select", family: f.family }))}>
+                on ? () => setGv(open ? "closed" : state.genus ? "some" : "all") : () => dispatch({ type: "select", family: f.family }))}>
               <span className={s.name}>{sil(f.phylopic?.svg)}<span className={s.nameText}>{f.family}{on && <span className={s.n}><span aria-hidden>{open ? "▾" : "▸"}</span> {fNum(nGen)} genera</span>}</span></span>
               <span className={s.track} data-track>{bar(f.range_ma, { background: dietOf(f).fill, borderColor: dietOf(f).color }, `${s.bar} ${on ? s.barOn : ""}`)}</span>
             </button>
           );
           if (!on) return famRow;
           const gs = (data.genera[f.family]?.genera ?? []).slice().sort((a, b) => b.range_ma[0] - a.range_ma[0]);
-          const vis = open ? gs.filter((g) => over(g.range_ma)) : [], hid = open ? gs.length - vis.length : 0;
+          // a few: the followed genus with its neighbours in time (always shown, even outside a zoomed period)
+          const i = gs.findIndex((g) => g.genus === state.genus), from = Math.max(0, Math.min(gs.length - FEW, i - Math.floor(FEW / 2)));
+          const pool = gv === "some" && i >= 0 ? gs.slice(from, from + FEW) : gs;
+          const vis = open ? pool.filter((g) => over(g.range_ma) || g.genus === state.genus) : [];
+          const hid = open ? pool.length - vis.length : 0, rest = gv === "some" && i >= 0 ? gs.length - pool.length : 0;
           return (
             // the followed family and its genera, on a soft amber ground
             <div key={f.family} className={`${s.followed} ${open ? s.followedOpen : ""}`}>
@@ -130,6 +140,8 @@ export function When() {
                 );
               })}
               {hid > 0 && <p className={s.more}>+ {hid} more outside this period</p>}
+              {open && rest > 0 && <button className={s.moreBtn} onClick={() => setGv("all")}>Show all {fNum(gs.length)} genera</button>}
+              {open && gv === "all" && state.genus && gs.length > FEW && <button className={s.moreBtn} onClick={() => setGv("some")}>Show fewer</button>}
             </div>
           );
         }) : <p className={s.more}>None in this period</p>}

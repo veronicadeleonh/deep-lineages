@@ -35,7 +35,7 @@
 .famName:hover, .genName:hover { fill: var(--accent-text); }
 .nameOn { fill: var(--accent-text); font-weight: var(--fw-bold); }
 .linName { font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; fill: var(--text-3); }
-.linName:hover { fill: var(--accent-text); }
+.linName:hover, .linName.nameOn { fill: var(--accent-text); } /* the followed lineage in amber */
 .wayDot { cursor: zoom-in; }
 .wayDotMark { fill: var(--cursor); stroke: var(--surface); stroke-width: 1.5; transition: r var(--dur-fast); }
 .wayDot:hover .wayDotMark, .wayDot:focus-visible .wayDotMark { r: 6; }

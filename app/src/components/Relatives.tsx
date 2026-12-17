@@ -50,13 +50,25 @@ export function Relatives() {
   const box = useRef<HTMLDivElement>(null);
   const crumbLine = useRef<HTMLSpanElement>(null);
   const W = useWidth(box, 800);
-  const [focusName, setFocusName] = useState<string | null>(null);
+  // a followed genus opens the circle on its family; a followed family (or none) on the whole circle
+  const startAt = () => (state.genus && state.selected ? state.selected : null);
+  const [focusName, setFocusName] = useState<string | null>(startAt);
 
   const all = useMemo(() => hierarchy(lifeCircle(data)), [data]);
   const isFam = (d: HierarchyNode<Node>) => !!d.data.fam && !d.data.gen;
   const focus = (focusName && all.descendants().find((d) => d.data.name === focusName && !d.data.gen)) || all;
   const isTarget = (d: { data: Node }) => (state.genus ? d.data.gen?.genus === state.genus : !d.data.gen && d.data.fam?.family === state.selected);
   const way = new Set(all.descendants().find(isTarget)?.ancestors() ?? []);
+
+  // following another dinosaur from anywhere in the app: a genus opens on its family; a family shows in the part you're
+  // in if it's there, otherwise on the whole circle, so its amber way shows
+  const followKey = `${state.selected}|${state.genus}`;
+  const [seenKey, setSeenKey] = useState(followKey);
+  if (seenKey !== followKey) {
+    setSeenKey(followKey);
+    if (state.genus) setFocusName(state.selected);
+    else if (focusName && !way.has(focus)) setFocusName(null);
+  }
 
   // the size: a square on phones; elsewhere as tall as the screen allows, and the same at every level (no jumps)
   const narrow = W < 600;
