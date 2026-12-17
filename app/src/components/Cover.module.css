@@ -37,7 +37,10 @@ button.pinRow:hover .tipName { text-decoration: underline; text-decoration-color
 .keyDot { width: 10px; height: 10px; border-radius: var(--radius-full); flex: none; box-shadow: 0 0 0 var(--border-thin) var(--surface); }
 .keyPick { width: 13px; height: 13px; }
 .keyNote { color: var(--text-3); }
-.count { margin: 0 0 var(--space-1-5); font-size: var(--fs-sm); color: var(--text-3); }
+.countRow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-1-5); }
+.count { margin: 0; font-size: var(--fs-sm); color: var(--text-3); }
+.dietKey { display: flex; gap: var(--space-3); margin: 0; padding: 0; list-style: none; font-size: var(--fs-xs); color: var(--text-3); }
+.dietKey li { display: flex; align-items: center; gap: var(--space-1); }
 
 /* the card of one dinosaur */
 .card {

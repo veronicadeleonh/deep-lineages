@@ -87,7 +87,13 @@ export function Cover() {
 
       {/* the dinosaurs of this moment: pick one */}
       <section className={s.who} aria-label={`Dinosaurs ${ma} million years ago`}>
-        <p className={s.count} aria-live="polite">{around.length} dinosaur{around.length === 1 ? "" : "s"} on record at this moment</p>
+        <div className={s.countRow}>
+          <p className={s.count} aria-live="polite">{around.length} dinosaur{around.length === 1 ? "" : "s"} on record at this moment</p>
+          {/* the key of the chips' diet marks */}
+          <ul className={s.dietKey} aria-label="Diet, from the family">
+            <li><i className="swatch swatch-herb" />herbivore</li><li><i className="swatch swatch-carn" />carnivore</li><li><i className="swatch swatch-other" />other or no data</li>
+          </ul>
+        </div>
         {around.length === 0
           ? <p className={s.none}>No dinosaur fossils from this moment yet. Move along the timeline.</p>
           : (
@@ -95,8 +101,10 @@ export function Cover() {
               {shown.map((d) => (
                 <li key={d.g.genus}>
                   <button type="button" className={s.dino} aria-pressed={picked?.g.genus === d.g.genus} onClick={() => open(d)}>
+                    {/* its diet (its family's): a mark on the left, named for screen readers */}
+                    <i className={`swatch swatch-${dietOf(d.f).key}`} aria-hidden />
                     <Sil d={d} className={s.dinoSil} />
-                    <span>{d.g.genus}</span>
+                    <span>{d.g.genus}</span><span className="sr-only">, {dietOf(d.f).label.toLowerCase()}</span>
                   </button>
                 </li>
               ))}

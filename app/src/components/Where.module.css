@@ -69,7 +69,7 @@
 .apart { opacity: .55; }
 .apart.alive { opacity: 1; }
 .bar { position: absolute; top: 50%; height: 8px; translate: 0 -50%; border-radius: var(--radius-full); border: var(--border-thin) solid transparent; z-index: 2; }
-.alive .bar { box-shadow: 0 0 0 1.5px var(--text); }
+.gRow:not(.alive):not(.me) .bar { opacity: .45; } /* not on record at the bar's time: lighter (no extra border) */
 .more { display: block; margin: var(--space-2) 0 0 44px; font-size: var(--fs-md); }
 
 @media (max-width: 900px) { .row { grid-template-columns: minmax(0, 1fr); } }

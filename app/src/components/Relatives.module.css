@@ -25,10 +25,15 @@
 .genLine { fill: none; stroke: var(--line); stroke-width: .6; }
 .wayLine { fill: none; stroke: var(--cursor); stroke-width: 2.5; }
 .ring { opacity: .6; }
-.ringOn, .ring.zoom:hover { opacity: 1; }
 .zoom { cursor: zoom-in; }
 .dot { cursor: pointer; }
 .dot:hover { stroke: var(--text); stroke-width: 1.5; }
+/* not on record at the time on the bar */
+.dot.past { opacity: .22; }
+.ring.past { opacity: .25; }
+.pastName { opacity: .45; }
+/* the way to it and the family under the pointer stay full */
+.ring.ringOn, .ring.zoom:hover, .dot.dotOn { opacity: 1; }
 .dotOn { stroke: var(--surface); stroke-width: 2; }
 .famName, .genName { fill: var(--text-2); font-size: var(--fs-xs); }
 .genName { font-style: italic; cursor: pointer; }

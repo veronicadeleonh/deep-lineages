@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Po
 import { arc as d3arc, cluster, hierarchy, mean, type HierarchyNode, type HierarchyPointNode } from "d3";
 import { CLADE_NOTES, GROUPS, dietOf, groupOf } from "../constants";
 import { silhouetteUrl } from "../data";
-import { fNum, fRange } from "../format";
+import { fMa, fNum, fRange } from "../format";
 import { useWidth } from "../hooks";
 import { useStore } from "../state";
 import type { AppData, Family, Genus, LineageKey } from "../types";
@@ -104,6 +104,11 @@ export function Relatives() {
     {!inside && <><br /><span>Click to go in</span></>}</>;
   const groupTip = (n: string) => <><b>{n}</b>{CLADE_NOTES[n] && <><br /><span>{CLADE_NOTES[n]}</span></>}<br /><span>Click to go in</span></>;
 
+  // the time on the bar: the genera on record then in full, the others faded (so the circle moves with the bar)
+  const t = state.t;
+  const alive = (g: Genus) => g.range_ma[0] >= t && g.range_ma[1] <= t;
+  const nAlive = focus.leaves().filter((l) => l.data.gen && alive(l.data.gen)).length;
+
   /* ---------- the drawing ---------- */
   const under: ReactNode[] = [], over: ReactNode[] = [];
   h.links().forEach((l, i) => {
@@ -121,7 +126,7 @@ export function Relatives() {
   for (const fd of h.descendants().filter(isFam)) {
     const ls = fd.leaves(), a0 = ls[0].x - .006, a1 = ls[ls.length - 1].x + .006, f = fd.data.fam!, inside = fd === h;
     const act = inside ? {} : { onClick: () => go(f.family), ...tipOn(famTip(f, false)) };
-    under.push(<path key={`r-${f.family}`} d={ring({ startAngle: a0, endAngle: a1 }) ?? ""} style={{ fill: dietOf(f).color }} className={`${s.ring} ${on.has(fd) ? s.ringOn : ""} ${inside ? "" : s.zoom}`} {...act} />);
+    under.push(<path key={`r-${f.family}`} d={ring({ startAngle: a0, endAngle: a1 }) ?? ""} style={{ fill: dietOf(f).color }} className={`${s.ring} ${on.has(fd) ? s.ringOn : ""} ${inside ? "" : s.zoom} ${ls.some((l) => l.data.gen && alive(l.data.gen)) ? "" : s.past}`} {...act} />);
     if (!few && (a1 - a0 > (narrow ? .12 : .07) || on.has(fd)))
       under.push(rim((a0 + a1) / 2, R + 28, `rl-${f.family}`, f.family, `${s.famName} ${on.has(fd) ? s.nameOn : ""} ${s.zoom}`, { onClick: () => go(f.family), "aria-label": `Go into ${f.family}`, ...keys(() => go(f.family)), ...tipOn(famTip(f, false)) }));
   }
@@ -130,8 +135,8 @@ export function Relatives() {
     const g = d.data.gen, f = d.data.fam;
     if (!g || !f) continue;
     const [x, y] = pt(d.x, d.y), me = on.has(d), act = { onClick: () => follow(g, f), ...tipOn(genTip(f, g)) };
-    (me ? over : under).push(<circle key={`g-${g.genus}`} cx={x} cy={y} r={me ? 6 : few ? 4 : 2.8} style={{ fill: me ? "var(--cursor)" : periodColor(g.range_ma[0]) }} className={`${s.dot} ${me ? s.dotOn : ""}`} {...act} />);
-    if (few) under.push(rim(d.x, R + 28, `gl-${g.genus}`, g.genus, `${s.genName} ${me ? s.nameOn : ""}`, { ...act, "aria-label": `${g.genus}, ${f.family}: follow it`, ...keys(() => follow(g, f)) }));
+    (me ? over : under).push(<circle key={`g-${g.genus}`} cx={x} cy={y} r={me ? 6 : few ? 4 : 2.8} style={{ fill: me ? "var(--cursor)" : periodColor(g.range_ma[0]) }} className={`${s.dot} ${me ? s.dotOn : ""} ${alive(g) ? "" : s.past}`} {...act} />);
+    if (few) under.push(rim(d.x, R + 28, `gl-${g.genus}`, g.genus, `${s.genName} ${me ? s.nameOn : ""} ${alive(g) || me ? "" : s.pastName}`, { ...act, "aria-label": `${g.genus}, ${f.family}: follow it`, ...keys(() => follow(g, f)) }));
   }
   // the groups on the amber way: a dot each, click one to go in
   for (const d of target ? target.ancestors().slice(1) : []) {
@@ -166,6 +171,10 @@ export function Relatives() {
         <span className={s.keyGroup}>
           <span className={s.keyTitle}>Outer ring, the family's diet</span>
           <span><i style={{ background: "var(--diet-herb)" }} />herbivore</span><span><i style={{ background: "var(--diet-carn)" }} />carnivore</span><span><i style={{ background: "var(--diet-other)" }} />no data</span>
+        </span>
+        <span className={s.keyGroup}>
+          <span className={s.keyTitle}>At {fMa(Math.round(t))} Ma, the time on the bar</span>
+          <span aria-live="polite">{fNum(nAlive)} of these genera on record; the others faded</span>
         </span>
       </p>
       {/* a fixed height, so the card keeps its size as you go in and out */}
